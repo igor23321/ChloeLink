@@ -1,15 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  init,
-  reduce,
-  available,
-  filterItems,
-  threadsFor,
-  unread,
-  swipe,
-  activeProfile,
-} from './model.mjs'
+import { init, reduce, available, filterItems, threadsFor, unread, swipe, activeProfile } from './model.mjs'
 const act = (s, type, params = {}) => reduce(s, { type, ...params })
 const role = (s, r) => act(s, 'role', { role: r })
 const newItem = {
@@ -129,4 +120,67 @@ test('undo under a category filter leaves unrelated swipes in place', () => {
 test('a company name is searchable even when not in the project title', () => {
   const s = role(init(), 'design')
   assert.equal(filterItems(available(s), { q: 'forma' }, s.people)[0]?.id, 'j2')
+})
+
+test('first visit opens a swipeable brief and switching roles offers work', () => {
+  const s = init()
+  assert.equal(s.role, 'design')
+  assert.equal(available(s)[0].cover, 'mascot.webp')
+  assert.equal(available(role(s, 'client'))[0].cover, 'ticket.webp')
+  assert.equal(available(s).length, 9)
+})
+
+test('old saves keep conversations, posts and favorites when new briefs are added once', async () => {
+  const { restore } = await import('./model.mjs')
+  let old = act(role(init(), 'client'), 'publish', { item: newItem })
+  const post = old.items[0].id
+  old = act(role(old, 'design'), 'star', { id: 'j0' })
+  old = act(old, 'skip', { id: 'j1' })
+  old = act(old, 'respond', { id: 'j2', text: 'Сроки подходят.' })
+  old.items = old.items.filter((x) => x.id === post || /^[jw][0-5]$/.test(x.id))
+  delete old.version
+  const fresh = restore(JSON.parse(JSON.stringify(old)))
+  assert.deepEqual(fresh.threads, old.threads)
+  assert.deepEqual(fresh.people.design.stars, ['j0'])
+  assert.deepEqual(fresh.people.design.skipped, ['j1'])
+  assert.ok(fresh.items.find((x) => x.id === post))
+  assert.equal(available(fresh)[0].cover, 'mascot.webp')
+  assert.equal(fresh.items.length, 19)
+  assert.deepEqual(restore(fresh), fresh)
+  assert.equal(restore({ ...old, role: null }).role, 'design')
+  const withdrawn = act(role(fresh, 'client'), 'remove', { id: post })
+  assert.equal(restore(withdrawn).items.length, 18)
+})
+
+test('fast flicks work but vertical scrolling and short clicks do not take a job', () => {
+  assert.equal(swipe(53, 5, 390, 82), 'respond')
+  assert.equal(swipe(-49, 3, 390, 80), 'skip')
+  assert.equal(swipe(53, 5, 390, 520), null)
+  assert.equal(swipe(45, 76, 390, 50), null)
+  assert.equal(swipe(20, 0, 390, 17), null)
+})
+test('the two decks use independent example projects and images', () => {
+  const { items } = init()
+  assert.equal(new Set(items.map((x) => x.cover)).size, items.length)
+  assert.ok(items.every((item) => item.body.trim() && item.cat && item.title && item.days > 0))
+})
+test('all bundled projects and profile pictures resolve to files in the release', async () => {
+  const { stat } = await import('node:fs/promises')
+  const s = init()
+  const images = [...s.items.map((x) => x.cover), ...Object.values(s.people).map((p) => p.avatar)]
+  for (const image of images) {
+    assert.ok((await stat(new URL(image, import.meta.url))).size > 1200)
+  }
+})
+test('restoring an older local demo does not replace a favorited work or re-open an accepted job', async () => {
+  const { restore } = await import('./model.mjs')
+  const s = init()
+  s.items = s.items.filter((x) => /^[jw][0-5]$/.test(x.id) && x.id !== 'j1')
+  delete s.version
+  const favorite = s.items.find((x) => x.id === 'w0')
+  favorite.title = 'Обложка из прошлой версии'
+  s.people.client.stars = ['w0']
+  const restored = restore(s)
+  assert.equal(restored.items.find((x) => x.id === 'w0').title, favorite.title)
+  assert.ok(!restored.items.find((x) => x.id === 'j1'))
 })

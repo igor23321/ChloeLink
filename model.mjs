@@ -1,12 +1,11 @@
 export const roles = { design: 'Дизайнер', client: 'Заказчик' }
-export const categories = ['UX/UI', 'Брендинг', 'Веб-дизайн', 'Графика', 'Упаковка', 'Другое']
+export const categories = ['UX/UI', 'Брендинг', 'Веб-дизайн', 'Графика', 'Упаковка', '3D-дизайн', 'Другое']
 export const stages = { talk: 'Обсуждение', active: 'В работе', done: 'Завершено' }
 export const key = 'chloe-link.demo.1'
 export const other = (r) => (r === 'design' ? 'client' : 'design')
 export const activeProfile = (s) => s.people[s.role]
 export const need = (r) => (r === 'design' ? 'job' : 'work')
-export const time = (t) =>
-  new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+export const time = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 export const cash = (n) => Number(n).toLocaleString('ru-RU') + ' ₽'
 export const plural = (n, one, two, many) =>
   n % 100 >= 11 && n % 100 <= 14 ? many : n % 10 === 1 ? one : n % 10 > 1 && n % 10 < 5 ? two : many
@@ -17,8 +16,10 @@ export const partner = (s, t) => s.people[Object.values(t.parties).find((x) => x
 export const linked = (s, id) => threadsFor(s).find((t) => t.item.id === id)
 export const activeItems = (s) => s.items.filter((x) => x.kind === need(s.role) && !linked(s, x.id))
 export const available = (s) => activeItems(s).filter((x) => !activeProfile(s).skipped.includes(x.id))
-export const swipe = (dx, dy, w) =>
-  Math.abs(dx) < Math.min(96, w * 0.2) || Math.abs(dx) < Math.abs(dy) * 1.25
+export const swipe = (dx, dy, w, elapsed = Infinity) =>
+  (Math.abs(dx) < Math.min(90, w * 0.2) &&
+    (Math.abs(dx) < 38 || Math.abs(dx) / Math.max(1, elapsed) < 0.54)) ||
+  Math.abs(dx) < Math.abs(dy) * 1.25
     ? null
     : dx < 0
       ? 'skip'
@@ -43,81 +44,291 @@ export function filterItems(items, f = {}, people = {}) {
   if (f.sort === 'fast') found.sort((a, b) => a.days - b.days)
   return found
 }
-const samples = [
+export const jobCovers = [
+  'mascot.webp',
+  'limbo.webp',
+  'pace.webp',
+  ...Array.from({ length: 6 }, (_, i) => 'work' + (i + 1) + '.webp'),
+]
+export const workCovers = [
+  'ticket.webp',
+  'art-1.webp',
+  'brand-1.webp',
+  'art-2.webp',
+  'brand-2.webp',
+  'art-3.webp',
+  'brand-3.webp',
+  'art-4.webp',
+  'brand-4.webp',
+]
+const jobSamples = [
   [
+    'j6',
+    'p6',
+    'North Club',
+    '3D-дизайн',
+    45000,
+    10,
+    8,
+    '3D-маскот для бренда одежды',
+    'Нужен пушистый герой зимней коллекции. Три позы и набор стикеров.',
+    'Пришлём выкройки пуховика и палитру бренда. Сначала согласуем силуэт и характер. Для сайта нужны три рендера в высоком разрешении, для стикеров пять эмоций на прозрачном фоне.',
+  ],
+  [
+    'j7',
+    'p10',
+    'Limbo',
+    'Упаковка',
+    38000,
+    7,
+    14,
+    'Дизайн банок для лимонада',
+    'Выпускаем два вкуса Limbo. Нужны яркие банки, которые легко заметить на полке.',
+    'Хотим выбрать из двух эскизов. После согласования нужно собрать печатные файлы под развёртку нашей типографии. Логотип уже готов.',
+  ],
+  [
+    'j8',
+    'p9',
+    'Pace',
+    'UX/UI',
+    65000,
+    14,
+    5,
+    'Приложение бегового клуба',
+    'Нужны шесть экранов для бегунов. Участники будут видеть маршрут, темп и рейтинг клуба.',
+    'Ждём кликабельный прототип для iOS в Figma. В него войдут экран старта, карта, сводка, история пробежек, профиль и таблица результатов.',
+  ],
+  [
+    'j0',
+    'p6',
     'Студия Volna',
-    'Дизайн музыкального приложения',
-    'Собираем плеер для независимых артистов. Нужны экраны подборок, поиска и самого плеера в Figma.',
-    'Музыкальный плеер Volna',
-    'Собрала мобильный плеер и библиотеку треков. Особенно люблю проекты, где важны жесты и звук.',
+    'UX/UI',
     48000,
     14,
-    35000,
-    10,
-    0,
+    12,
+    'Дизайн музыкального приложения',
+    'Собираем плеер для независимых артистов. Нужны экраны подборок, поиска и самого плеера в Figma.',
   ],
   [
+    'j1',
+    'p7',
     'Buna Coffee',
-    'Упаковка для кофейни Buna',
-    'Запускаем линейку кофе в зёрнах. Хотим три узнаваемых пакета для разной обжарки и макеты для печати.',
-    'Упаковка для Buna Coffee',
-    'Разработал логотип и упаковку для обжарщиков. Помогу довести идею от эскиза до первой партии.',
+    'Упаковка',
     32000,
     10,
-    25000,
     7,
-    4,
+    'Упаковка для кофейни Buna',
+    'Запускаем линейку кофе в зёрнах. Хотим три узнаваемых пакета для разной обжарки и макеты для печати.',
   ],
   [
+    'j2',
+    'p8',
     'Бюро Forma',
-    'Сайт архитектурного бюро',
-    'Нужен сайт с каталогом домов, планировками и формой заявки. Фотографии и тексты пришлём до старта.',
-    'Сайт бюро Forma',
-    'Проектирую сайты для архитекторов и предметных дизайнеров. В этом проекте собрала каталог и страницы домов.',
+    'Веб-дизайн',
     70000,
     21,
-    55000,
-    14,
-    2,
+    5,
+    'Сайт архитектурного бюро',
+    'Нужен сайт с каталогом домов, планировками и формой заявки. Фотографии и тексты пришлём до старта.',
   ],
   [
+    'j3',
+    'p9',
     'Pulse',
-    'Афиши для фестиваля Pulse',
-    'Ищем графического дизайнера на серию афиш для трёх сцен. Понадобятся версии для улицы и соцсетей.',
-    'Афиши для фестиваля Pulse',
-    'Придумал визуальный язык музыкального фестиваля. Работаю с типографикой, афишами и графикой для сцены.',
+    'Графика',
     18000,
     5,
-    12000,
-    4,
-    3,
+    21,
+    'Афиши для фестиваля Pulse',
+    'Ищем графического дизайнера на серию афиш для трёх сцен. Понадобятся версии для улицы и соцсетей.',
   ],
   [
+    'j4',
+    'p10',
     'Sola Skin',
-    'Дизайн линейки косметики',
-    'Работаем над запуском трёх средств для ухода за кожей. Нужны этикетки, коробки и правила вёрстки.',
-    'Упаковка для Sola Skin',
-    'Рисую упаковку и собираю визуальные системы для косметических брендов. Веду проект до цветопробы.',
+    'Упаковка',
     42000,
     15,
-    30000,
-    12,
-    4,
+    9,
+    'Дизайн линейки косметики',
+    'Работаем над запуском трёх средств для ухода за кожей. Нужны этикетки, коробки и правила вёрстки.',
   ],
   [
+    'j5',
+    'p11',
     'Grid Studio',
-    'Айдентика для Grid Studio',
-    'Открываем дизайн-студию. В проект входят логотип, визитки, бланки и короткое руководство для команды.',
-    'Айдентика Grid Studio',
-    'Собрал айдентику из модульного знака и контрастной палитры. Занимаюсь логотипами и фирменным стилем.',
+    'Брендинг',
     65000,
     18,
-    40000,
-    10,
-    1,
+    16,
+    'Айдентика для Grid Studio',
+    'Открываем дизайн-студию. В проект входят логотип, визитки, бланки и короткое руководство для команды.',
   ],
 ]
-const id = () => crypto.randomUUID()
+const workSamples = [
+  [
+    'w8',
+    'p0',
+    'UX/UI',
+    52000,
+    14,
+    'Билеты на фестиваль Forma',
+    'Спроектировала сервис для гостей фестиваля. Билет открывается даже без интернета.',
+    'Собрала афишу, выбор мест и оплату в одном сценарии. В день концерта билет автоматически появляется на первом экране.',
+  ],
+  [
+    'w6',
+    'p3',
+    '3D-дизайн',
+    34000,
+    9,
+    'Персонаж для студии игрушек',
+    'Придумал героя для линейки коллекционных фигурок и подготовил рендеры для запуска.',
+  ],
+  [
+    'w7',
+    'p4',
+    'Упаковка',
+    27000,
+    8,
+    'Упаковка шоколада Moro',
+    'Собрала серию обёрток для крафтового шоколада. У каждого вкуса своё цветовое сочетание.',
+  ],
+  [
+    'w2',
+    'p2',
+    'Веб-дизайн',
+    55000,
+    14,
+    'Магазин керамики Terra',
+    'Собрала каталог и карточки посуды для мастерской. На сайте можно выбрать глазурь и размер.',
+  ],
+  [
+    'w5',
+    'p5',
+    'Брендинг',
+    40000,
+    10,
+    'Айдентика марки Knot',
+    'Разработал логотип, типографику и бирки для небольшой марки одежды.',
+  ],
+  [
+    'w3',
+    'p3',
+    'Графика',
+    12000,
+    4,
+    'Футбольные постеры Ultra',
+    'Серия афиш к открытию нового сезона. Подготовил версии для печати и экранов на стадионе.',
+  ],
+  [
+    'w4',
+    'p4',
+    'Упаковка',
+    30000,
+    12,
+    'Парфюмерная серия Lune',
+    'Разработала дизайн флаконов и поставила предметную съёмку для запуска аромата.',
+  ],
+  [
+    'w0',
+    'p0',
+    '3D-дизайн',
+    35000,
+    10,
+    'Хромированная звезда',
+    'Сделала объёмный знак для дизайн-студии. Сохранила узнаваемый силуэт во всех ракурсах.',
+  ],
+  [
+    'w1',
+    'p1',
+    'Брендинг',
+    25000,
+    7,
+    'Фирменный стиль Trail',
+    'Создал знак для клуба походов. Перенёс его на сумки, нашивки и другие вещи для участников.',
+  ],
+]
+const bio = [
+  'Проектирую мобильные приложения и делаю трёхмерную графику для интерфейсов.',
+  'Помогаю спортивным брендам с логотипами и мерчем.',
+  'Делаю сайты для мастерских, небольших магазинов и архитектурных бюро.',
+  'Работаю с персонажами и плакатами. Моделирую в Blender.',
+  'Занимаюсь упаковкой и предметной съёмкой. Веду проект до цветопробы.',
+  'Разрабатываю фирменные стили для локальных марок.',
+  'Продюсер в студии Volna. Веду проекты для артистов и брендов одежды.',
+  'Открываю кофейни Buna Coffee и развиваю собственную обжарку.',
+  'Руковожу проектами в архитектурном бюро Forma.',
+  'Организую фестиваль Pulse и городские забеги Pace.',
+  'Запускаю новые продукты. Сейчас работаю над Limbo и Sola Skin.',
+  'Открываю Grid Studio вместе с командой архитекторов.',
+]
+const catalogVersion = 2
+function examples() {
+  const jobs = jobSamples.map(
+    ([id, owner, company, cat, price, days, responses, title, body, brief = ''], i) => ({
+      id,
+      owner,
+      company,
+      cat,
+      price,
+      days,
+      responses,
+      title,
+      body,
+      brief,
+      kind: 'job',
+      cover: jobCovers[i],
+    }),
+  )
+  const works = workSamples.map(([id, owner, cat, price, days, title, body, brief = ''], i) => ({
+    id,
+    owner,
+    cat,
+    price,
+    days,
+    title,
+    body,
+    brief,
+    kind: 'work',
+    cover: workCovers[i],
+  }))
+  return [...jobs, ...works]
+}
+export function restore(saved) {
+  if (
+    !saved?.people?.design ||
+    !saved?.people?.client ||
+    !Array.isArray(saved.items) ||
+    !Array.isArray(saved.threads)
+  )
+    return init()
+  const role = Object.hasOwn(roles, saved.role) ? saved.role : 'design'
+  if (saved.version >= catalogVersion) return { ...saved, role }
+  // Preserve old interactions, deleted posts, chat snapshots and personal data.
+  const entries = examples()
+  const ids = new Set(saved.items.map((item) => item.id))
+  const touched = new Set([
+    ...saved.threads.map((t) => t.item.id),
+    ...saved.people.client.stars,
+    ...saved.people.client.skipped,
+  ])
+  const additions = entries.filter(
+    (item) => /^[jw][678]$/.test(item.id) && !ids.has(item.id) && !touched.has(item.id),
+  )
+  const old = saved.items.map((item) =>
+    item.kind === 'work' && !touched.has(item.id) ? (entries.find((x) => x.id === item.id) ?? item) : item,
+  )
+  const people = { ...saved.people }
+  bio.forEach((value, i) => {
+    const k = 'p' + i
+    if (people[k]) people[k] = { ...people[k], bio: value }
+  })
+  return { ...saved, people, role, version: catalogVersion, items: [...additions, ...old] }
+}
+const id = () =>
+  crypto.randomUUID?.() ||
+  Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) => x.toString(16)).join('-')
 export function init() {
   const people = {}
   const names = [
@@ -139,7 +350,7 @@ export function init() {
       name,
       avatar: 'face' + (i + 1) + '.webp',
       rating: [4.9, 5, 4.8, 4.9, 5, 4.9][i % 6],
-      bio: i < 6 ? samples[i][4] : samples[i - 6][0],
+      bio: bio[i],
     }
   })
   const base = { stars: [], skipped: [], reviews: [], notify: true, rating: 5 }
@@ -171,37 +382,10 @@ export function init() {
       },
     ],
   }
-  const items = []
-  samples.forEach(([company, title, body, work, bio, price, days, rate, period, cat], i) => {
-    const cover = 'work' + (i + 1) + '.webp'
-    items.push({
-      id: 'j' + i,
-      kind: 'job',
-      owner: 'p' + (6 + i),
-      company,
-      title,
-      body,
-      price,
-      days,
-      cat: categories[cat],
-      cover,
-      responses: [12, 7, 5, 21, 9, 16][i],
-    })
-    items.push({
-      id: 'w' + i,
-      kind: 'work',
-      owner: 'p' + i,
-      title: work,
-      body: bio,
-      price: rate,
-      days: period,
-      cat: categories[cat],
-      cover,
-    })
-  })
+  const items = examples()
   const threads = []
   const add = (role, i, title, status, first, answer, mins, unread = false) => {
-    const x = items[i * 2 + (role === 'design' ? 0 : 1)]
+    const x = items.find((item) => item.id === (role === 'design' ? 'j' : 'w') + i)
     const stamp = Date.now() - mins * 60000
     threads.push({
       id: 's' + threads.length,
@@ -272,7 +456,7 @@ export function init() {
     'Рада, что получилось. Удачного запуска!',
     1900,
   )
-  return { role: null, people, items, threads }
+  return { role: 'design', version: catalogVersion, people, items, threads }
 }
 function moveFirst(state, t) {
   return { ...state, threads: [t, ...state.threads.filter((y) => y.id !== t.id)] }

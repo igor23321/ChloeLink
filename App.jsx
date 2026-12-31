@@ -2,14 +2,15 @@ import React, { createContext, useContext, useState, useRef, useEffect, useLayou
 import { createRoot } from 'react-dom/client'
 import {
   ArrowsLeftRight,
-  ArrowUUpLeft,
   UserCircle,
   Cards,
   PaperPlaneTilt,
-  BookmarkSimple,
+  Heart,
+  Wallet,
+  SquaresFour,
+  ArrowRight,
   SlidersHorizontal,
   Briefcase,
-  Cursor,
   ChatsCircle,
   UploadSimple,
   ArrowUpRight,
@@ -27,18 +28,18 @@ import {
   MagnifyingGlass,
   Check,
   Trash,
-  Rows,
   ArrowsClockwise,
-  PenNib,
   ImageSquare,
   HandSwipeRight,
   HandSwipeLeft,
-  ArrowsOutSimple,
   CheckCircle,
   ArrowCounterClockwise,
 } from '@phosphor-icons/react'
 import {
   init,
+  restore,
+  jobCovers,
+  workCovers,
   reduce,
   filterItems,
   threadsFor,
@@ -70,12 +71,11 @@ const labels = {
   profile: 'Профиль',
   posts: 'Мои публикации',
   thread: 'Чат',
-  start: 'Дизайнеры и заказчики',
 }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(key))
-    if (s?.people?.design && s?.items && s.threads) return s
+    return restore(s)
   } catch {}
   return init()
 }
@@ -84,15 +84,6 @@ function IconButton({ title, children, className, ...props }) {
   return (
     <button type="button" className={cx('icon', className)} aria-label={title} title={title} {...props}>
       {children}
-    </button>
-  )
-}
-function Brand() {
-  const { go } = useApp()
-  return (
-    <button className="brand" onClick={() => go('start')} aria-label="Chloe Link, выбор роли">
-      <Link weight="bold" />
-      Chloe Link
     </button>
   )
 }
@@ -110,7 +101,7 @@ function Person({ user, caption, rating = true, size, children }) {
       {rating && (
         <span className="stars">
           <Star size={15} weight="fill" />
-          {user.rating.toFixed(1)}
+          {user.rating.toFixed(1).replace('.', ',')}
         </span>
       )}
       {children}
@@ -136,113 +127,124 @@ function Back({ to, children }) {
     </button>
   )
 }
-function Intro() {
-  const { show, choose } = useApp()
-  return (
-    <main className="intro">
-      <header className="start-top">
-        <Brand />
-        <button onClick={() => show('help')} className="help" aria-label="Как это работает">
-          <Question />
-          <span>Как это работает</span>
-        </button>
-      </header>
-      <div className="intro-body">
-        <div className="visual">
-          <img src="./links.webp" alt="" className="links" fetchPriority="high" draggable="false" />
-          <div className="cursors" aria-hidden="true">
-            <span className="tag design">
-              <Cursor weight="fill" />
-              <span>Дизайнер</span>
-            </span>
-            <span className="tag client">
-              <Cursor weight="fill" />
-              <span>Заказчик</span>
-            </span>
-          </div>
-        </div>
-        <div className="start-copy">
-          <h1>
-            Найди свою
-            <br />
-            пару <em>в дизайне</em>
-          </h1>
-          <p>
-            Листай проекты и портфолио, знакомься
-            <br className="wide-break" /> и работай вместе.
-          </p>
-          <div className="role-buttons">
-            <button className="primary" onClick={() => choose('design')}>
-              <PenNib weight="fill" />Я дизайнер
-            </button>
-            <button className="secondary" onClick={() => choose('client')}>
-              <Briefcase weight="bold" />Я заказчик
-            </button>
-          </div>
-          <small>Роль можно сменить в профиле</small>
-        </div>
-      </div>
-    </main>
-  )
-}
 function Navigation() {
-  const { s, p, page, go, show, designer } = useApp()
-  const n = threadsFor(s).filter((t) => unread(s, t)).length
-  const tab = (v, Icon, mobile = false) => (
-    <button
-      onClick={() => go(v)}
-      className={cx('tab', mobile && 'mob')}
-      aria-current={
-        page === v || (page === 'thread' && v === 'inbox') || (page === 'posts' && v === 'profile')
-          ? 'page'
-          : undefined
-      }
-    >
-      <span>
-        <Icon weight={page === v ? 'fill' : 'regular'} />
-        {v === 'inbox' && !!n && p.notify && <i aria-label={'Непрочитанных ' + n} />}
-      </span>
-      {labels[v]}
-    </button>
-  )
+  const { s, p, page, go, show } = useApp()
+  const hasNew = p.notify && threadsFor(s).some((t) => unread(s, t))
+  const current = page === 'thread' ? 'inbox' : page === 'posts' ? 'profile' : page
+  const routes = [
+    ['discover', Cards],
+    ['feed', SquaresFour],
+    ['saved', Heart],
+    ['inbox', ChatsCircle],
+  ]
+  const create = () => show('create')
   return (
     <>
       <header className="top">
-        <div className="top-in">
-          <Brand />
-          <nav className="navigation" aria-label="Разделы">
-            {tab('discover', Cards)}
-            {tab('feed', Rows)}
-            <button
-              className="mobile-add mob"
-              aria-label={designer ? 'Добавить работу' : 'Разместить заказ'}
-              onClick={() => show('publish')}
-            >
-              <Plus weight="bold" />
-            </button>
-            {tab('inbox', ChatsCircle)}
-            {tab('profile', UserCircle, true)}
+        <div className="bar">
+          <button className="brand" onClick={() => go('discover')} aria-label="Chloe Link, подбор">
+            <Link weight="bold" />
+            Chloe Link
+          </button>
+          <nav className="routes" aria-label="Разделы">
+            {routes.map(([name, Icon], index) => (
+              <React.Fragment key={name}>
+                {index === 2 && (
+                  <IconButton title="Разместить" className="compose-mobile solid" onClick={create}>
+                    <Plus weight="bold" />
+                  </IconButton>
+                )}
+                <button
+                  className={cx('route', current === name && 'selected')}
+                  aria-current={current === name ? 'page' : undefined}
+                  onClick={() => go(name)}
+                >
+                  <span className="navpic">
+                    <Icon weight={current === name ? 'fill' : 'regular'} />
+                    {name === 'inbox' && hasNew && <i aria-label="Есть новые сообщения" />}
+                  </span>
+                  {labels[name]}
+                </button>
+              </React.Fragment>
+            ))}
           </nav>
-          <div className="top-end">
-            <button className="primary add desk" onClick={() => show('publish')}>
+          <div className="tools">
+            <button className="create-btn primary" onClick={create}>
               <Plus weight="bold" />
-              {designer ? 'Добавить работу' : 'Разместить заказ'}
+              Разместить
             </button>
-            <button className="profile-link" onClick={() => go('profile')} aria-label="Открыть профиль">
-              <Face user={p} />
+            <button className="me" aria-label="Профиль" onClick={() => go('profile')}>
+              <Face user={p} size={36} />
               <span>
                 <b>{p.name.split(' ')[0]}</b>
                 <small>{roles[s.role]}</small>
               </span>
+              <CaretRight weight="bold" size={14} />
             </button>
-            <IconButton title="Выбор роли" className="mob role-mini" onClick={() => show('roles')}>
-              <ArrowsLeftRight size={18} />
-              {roles[s.role]}
-            </IconButton>
           </div>
         </div>
       </header>
     </>
+  )
+}
+function RoleTabs() {
+  const { s, choose, page } = useApp()
+  return (
+    <div className="role-tabs" role="group" aria-label="Что показывать">
+      {[
+        ['design', 'Заказы'],
+        ['client', 'Портфолио'],
+      ].map(([r, n]) => (
+        <button
+          key={r}
+          className={cx(s.role === r && 'chosen')}
+          aria-pressed={s.role === r}
+          onClick={() => {
+            if (s.role !== r) choose(r, page)
+          }}
+        >
+          {n}
+        </button>
+      ))}
+    </div>
+  )
+}
+function PublishChoice() {
+  const { s, send, show, setFilters, setQ, go } = useApp()
+  const start = (role) => {
+    if (role !== s.role) {
+      send({ type: 'role', role })
+      setFilters({})
+      setQ('')
+      go('discover')
+    }
+    show('publish')
+  }
+  return (
+    <Modal title="Что разместить?">
+      <div className="create-options">
+        <button onClick={() => start('client')}>
+          <Briefcase weight="duotone" />
+          <span>
+            <b>Заказ</b>
+            <small>Найти дизайнера для проекта</small>
+          </span>
+          <CaretRight />
+        </button>
+        <button onClick={() => start('design')}>
+          <ImageSquare weight="duotone" />
+          <span>
+            <b>Работу в портфолио</b>
+            <small>Показать свой проект заказчикам</small>
+          </span>
+          <CaretRight />
+        </button>
+      </div>
+      <p className="muted note">
+        Заказы публикуются от имени заказчика, работы от имени дизайнера. Профиль переключится
+        автоматически.
+      </p>
+    </Modal>
   )
 }
 function Save({ x }) {
@@ -258,7 +260,7 @@ function Save({ x }) {
         toast(on ? 'Убрано из избранного' : 'Добавлено в избранное')
       }}
     >
-      <BookmarkSimple weight={on ? 'fill' : 'regular'} />
+      <Heart weight={on ? 'fill' : 'regular'} />
     </IconButton>
   )
 }
@@ -271,24 +273,7 @@ function Heading({ title, children }) {
   )
 }
 function Tools() {
-  const { go, filters, show, page } = useApp()
-  return (
-    <>
-      {page !== 'saved' && (
-        <IconButton title="Избранное" onClick={() => go('saved')}>
-          <BookmarkSimple />
-        </IconButton>
-      )}
-      <IconButton
-        title="Фильтры"
-        className={cx('filter', Object.values(filters).some(Boolean) && 'active')}
-        onClick={() => show('filters')}
-      >
-        <SlidersHorizontal />
-        <span>Фильтры</span>
-      </IconButton>
-    </>
-  )
+  return <FilterButton />
 }
 function Costs({ x }) {
   return (
@@ -304,19 +289,28 @@ function Costs({ x }) {
     </div>
   )
 }
-function InfoBlock({ x, full = false }) {
-  const { s } = useApp(),
-    user = s.people[x.owner],
-    job = x.kind === 'job'
+function InfoBlock({ x }) {
+  const { s, show } = useApp()
+  const user = s.people[x.owner]
+  const person = (
+    <Person user={user} caption={x.kind === 'job' ? x.company || 'Заказчик' : 'Дизайнер · ' + x.cat} />
+  )
   return (
     <>
-      <Person user={user} caption={job ? x.company || 'Заказчик' : 'Дизайнер · ' + x.cat} />
+      {x.owner === s.role ? (
+        person
+      ) : (
+        <button className="inspect-user" onClick={() => show('person', x.owner)}>
+          {person}
+          <CaretRight />
+        </button>
+      )}
       <div className="about">
         <h2>{x.title}</h2>
+        <Costs x={x} />
         <p>{x.body}</p>
-        {full && !job && user.bio !== x.body && <p>{user.bio}</p>}
+        {x.brief && <p>{x.brief}</p>}
       </div>
-      <Costs x={x} />
     </>
   )
 }
@@ -343,147 +337,312 @@ function ResponseButton({ x }) {
     </button>
   )
 }
-function SwipeCard({ x, total, index, undo }) {
-  const { send, show, modal, designer } = useApp(),
-    card = useRef(null),
-    start = useRef(),
-    locked = useRef(false),
-    timer = useRef()
-  const [drag, setDrag] = useState(0),
-    [leaving, leave] = useState(false)
-  const act = (dir) => {
-    if (locked.current) return
-    if (dir === 'respond') {
-      setDrag(0)
-      show('respond', x)
-      return
-    }
-    locked.current = true
-    leave(true)
-    timer.current = setTimeout(
-      () => send({ type: 'skip', id: x.id }),
-      matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220,
-    )
-  }
-  useEffect(() => () => clearTimeout(timer.current), [])
-  useEffect(() => {
-    if (modal) return
-    const on = (e) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.repeat || e.target.matches('input,textarea,select'))
-        return
-      if (e.key === 'ArrowRight') act('respond')
-      if (e.key === 'ArrowLeft') act('skip')
-    }
-    window.addEventListener('keydown', on)
-    return () => window.removeEventListener('keydown', on)
-  })
-  const down = (e) => {
-    if (!e.isPrimary || e.button !== 0 || e.target.closest('button')) return
-    start.current = [e.clientX, e.clientY]
-    e.currentTarget.setPointerCapture(e.pointerId)
-  }
-  const move = (e) => {
-    if (!start.current || !e.isPrimary) return
-    const [a, b] = start.current
-    if (Math.abs(e.clientX - a) > Math.abs(e.clientY - b)) setDrag(e.clientX - a)
-  }
-  const up = (e) => {
-    if (!start.current || !e.isPrimary) return
-    const [a, b] = start.current
-    start.current = null
-    const dir = swipe(e.clientX - a, e.clientY - b, card.current.offsetWidth)
-    if (dir) act(dir)
-    else if (Math.abs(e.clientX - a) < 5 && Math.abs(e.clientY - b) < 5) show('detail', x)
-    setDrag(0)
-  }
+function FilterButton() {
+  const { show, filters } = useApp()
+  const n = Object.values(filters).filter(Boolean).length
   return (
-    <div className="deck">
-      <article
-        ref={card}
-        className={cx('swipe', leaving && 'leave', drag && 'drag')}
-        style={{ '--dx': drag + 'px', '--rot': Math.max(-14, Math.min(14, drag * 0.036)) + 'deg' }}
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={() => {
-          start.current = null
-          setDrag(0)
-        }}
-      >
-        <div className="work-art">
-          <img className="cover" src={x.cover} draggable={false} alt={x.title} />
-          <div className="art-top">
-            <span className="chip">{x.cat}</span>
-            <Save x={x} />
-          </div>
-          <button className="expand" onClick={() => show('detail', x)} aria-label="Открыть карточку">
-            <ArrowsOutSimple />
-          </button>
-          {Math.abs(drag) > 30 && (
-            <span className={cx('swipe-label', drag < 0 && 'decline')}>
-              {drag < 0 ? 'Пропустить' : designer ? 'Откликнуться' : 'Пригласить'}
-            </span>
-          )}
-        </div>
-        <div className="work-copy">
-          <InfoBlock x={x} />
-          <button className="more" onClick={() => show('detail', x)}>
-            Подробнее <ArrowUpRight weight="bold" />
-          </button>
-          <div className="action-row">
-            <IconButton title="Вернуть карточку" onClick={undo} disabled={!undo}>
-              <ArrowUUpLeft />
-            </IconButton>
-            <IconButton title="Пропустить" className="pass" onClick={() => act('skip')}>
-              <X weight="bold" />
-            </IconButton>
-            <ResponseButton x={x} />
-          </div>
-        </div>
-      </article>
-      <div className="deck-foot">
-        <button aria-label="Свайп влево" onClick={() => act('skip')}>
-          <HandSwipeLeft />
-          Пропустить
-        </button>
-        <b>
-          {index} <i>/</i> {total}
-        </b>
-        <button aria-label="Свайп вправо" onClick={() => act('respond')}>
-          {designer ? 'Откликнуться' : 'Пригласить'}
-          <HandSwipeRight />
-        </button>
-      </div>
+    <IconButton title="Фильтры" className={cx('filter', n && 'active')} onClick={() => show('filters')}>
+      <SlidersHorizontal />
+      {n > 0 && <em>{n}</em>}
+    </IconButton>
+  )
+}
+function cardCaption(x) {
+  return x.kind === 'job' ? x.company || 'Заказчик' : 'Дизайнер'
+}
+function Owner({ x }) {
+  const { s, show } = useApp(),
+    user = s.people[x.owner]
+  return (
+    <button className="owner" onClick={() => show('person', x.owner)}>
+      <Face user={user} size={34} />
+      <span>
+        <b>{user.name}</b>
+        <small>{cardCaption(x)}</small>
+      </span>
+      <strong>
+        <Star size={15} weight="fill" />
+        {user.rating.toFixed(1).replace('.', ',')}
+      </strong>
+    </button>
+  )
+}
+function Facts({ x }) {
+  return (
+    <div className="facts">
+      <span>
+        <Wallet />
+        {x.kind === 'work' ? 'от ' : ''}
+        {cash(x.price)}
+      </span>
+      <span>
+        <Clock />
+        {duration(x.days)}
+      </span>
+      {x.kind === 'job' && (
+        <span>
+          <ChatsCircle />
+          {x.responses} {plural(x.responses, 'отклик', 'отклика', 'откликов')}
+        </span>
+      )}
     </div>
   )
 }
+function SwipeCard({ x, undo, chooseNext }) {
+  const { designer, show, modal, send } = useApp()
+  const frame = useRef(null),
+    start = useRef(null),
+    noClick = useRef(false),
+    busy = useRef(false),
+    timer = useRef(null)
+  const response = designer ? 'Откликнуться' : 'Предложить проект'
+  const details = () => show('detail', x)
+  const clear = () => {
+    if (!frame.current) return
+    const node = frame.current
+    node.classList.remove('dragging', 'exiting')
+    for (const k of ['--dx', '--dy', '--angle', '--plus', '--minus']) node.style.removeProperty(k)
+  }
+  const paint = (dx, dy, progress) => {
+    const style = frame.current.style
+    style.setProperty('--dx', dx + 'px')
+    style.setProperty('--dy', dy + 'px')
+    style.setProperty('--angle', Math.max(-15, Math.min(15, dx * 0.045)) + 'deg')
+    style.setProperty('--plus', Math.max(0, Math.min(1, progress)))
+    style.setProperty('--minus', Math.max(0, Math.min(1, -progress)))
+  }
+  const run = (type) => {
+    if (busy.current || modal) return
+    start.current = null
+    if (type === 'skip') {
+      const node = frame.current
+      busy.current = true
+      node.classList.remove('dragging')
+      node.classList.add('exiting')
+      paint(-Math.max(innerWidth * 0.67 + 180, 520), 28, -1)
+      timer.current = setTimeout(
+        () => {
+          send({ type: 'skip', id: x.id })
+          chooseNext()
+        },
+        matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 235,
+      )
+    } else {
+      clear()
+      show('respond', x)
+    }
+  }
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => {
+    function arrows(e) {
+      if (
+        modal ||
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.repeat ||
+        busy.current ||
+        start.current
+      )
+        return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        run(e.key === 'ArrowLeft' ? 'skip' : 'respond')
+      } else if (e.key === 'ArrowUp' && undo) {
+        e.preventDefault()
+        undo()
+      }
+    }
+    window.addEventListener('keydown', arrows)
+    return () => window.removeEventListener('keydown', arrows)
+  })
+  const down = (e) => {
+    noClick.current = false
+    if (busy.current || e.button !== 0 || !e.isPrimary || e.target.closest('.save,.decide,.owner,.more'))
+      return
+    start.current = {
+      x: e.clientX,
+      y: e.clientY,
+      t: e.timeStamp,
+      pid: e.pointerId,
+      width: frame.current.offsetWidth,
+      tracking: false,
+    }
+  }
+  const move = (e) => {
+    const a = start.current
+    if (!a || e.pointerId !== a.pid) return
+    const dx = e.clientX - a.x,
+      dy = e.clientY - a.y
+    if (!a.tracking) {
+      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) {
+        start.current = null
+        noClick.current = true
+        return
+      }
+      if (Math.abs(dx) < 6) return
+      a.tracking = true
+      noClick.current = true
+      frame.current.setPointerCapture(e.pointerId)
+      frame.current.classList.add('dragging')
+    }
+    paint(dx, Math.min(54, Math.max(-54, dy * 0.16)), dx / (a.width * 0.2))
+  }
+  const up = (e, cancel = false) => {
+    const a = start.current
+    if (!a || e.pointerId !== a.pid) return
+    start.current = null
+    if (!a.tracking) return
+    const dir = cancel ? null : swipe(e.clientX - a.x, e.clientY - a.y, a.width, e.timeStamp - a.t)
+    if (dir) run(dir)
+    else clear()
+  }
+  return (
+    <article
+      ref={frame}
+      className="swipe-card"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={(e) => up(e)}
+      onPointerCancel={(e) => up(e, true)}
+      onLostPointerCapture={(e) => {
+        if (e.target === frame.current) up(e, true)
+      }}
+      onPointerLeave={() => {
+        if (!start.current?.tracking) start.current = null
+      }}
+      onClickCapture={(e) => {
+        if (noClick.current && e.detail) {
+          e.preventDefault()
+          e.stopPropagation()
+          noClick.current = false
+        }
+      }}
+      aria-label={x.title}
+    >
+      <div className="visual">
+        <button className="open-work" onClick={details} aria-label={'Открыть ' + x.title}>
+          <img
+            draggable="false"
+            className={'cover ' + (x.cover === 'mascot.webp' ? 'mascot' : '')}
+            src={x.cover}
+            alt=""
+            fetchPriority="high"
+          />
+          <span className="chip">{x.cat}</span>
+        </button>
+        <Save x={x} />
+        <div className="intent pass" aria-hidden="true">
+          <X weight="bold" />
+          Пропустить
+        </div>
+        <div className="intent accept" aria-hidden="true">
+          <PaperPlaneTilt weight="fill" />
+          {designer ? 'Откликнуться' : 'Предложить'}
+        </div>
+      </div>
+      <div className="card-copy">
+        <div className="by">
+          <Owner x={x} />
+          <button className="more" onClick={details}>
+            Подробнее
+            <ArrowUpRight weight="bold" />
+          </button>
+        </div>
+        <button className="brief" onClick={details}>
+          <h1>{x.title}</h1>
+          <p>{x.body}</p>
+        </button>
+        <Facts x={x} />
+        <div className="decide">
+          <button className="skip" onClick={() => run('skip')} aria-keyshortcuts="ArrowLeft">
+            <X weight="bold" />
+            <span>Пропустить</span>
+          </button>
+          <button className="primary" onClick={() => run('respond')} aria-keyshortcuts="ArrowRight">
+            <PaperPlaneTilt weight="fill" />
+            {response}
+          </button>
+        </div>
+      </div>
+    </article>
+  )
+}
 function Discover() {
-  const { s, p, send, go, filters, setFilters, designer } = useApp()
+  const { s, p, send, go, filters, setFilters, show } = useApp()
+  const [picked, pick] = useState(null)
   const pool = filterItems(
     s.items.filter((x) => x.kind === need(s.role) && !linked(s, x.id)),
     filters,
     s.people,
   )
-  const cards = pool.filter((x) => !p.skipped.includes(x.id)),
-    cur = cards[0]
+  const remaining = pool.filter((x) => !p.skipped.includes(x.id))
+  const cur = remaining.find((x) => x.id === picked) || remaining[0]
+  const previews = remaining.filter((x) => x !== cur).slice(0, 2)
   const lastSkip = [...p.skipped].reverse().find((id) => pool.some((x) => x.id === id))
-  const undo = lastSkip ? () => send({ type: 'undo', id: lastSkip }) : undefined
+  const undo = lastSkip
+    ? () => {
+        send({ type: 'undo', id: lastSkip })
+        pick(lastSkip)
+      }
+    : null
+  useEffect(() => pick(null), [filters])
   return (
     <div className="discovery">
-      <Heading title={designer ? 'Заказы для тебя' : 'Дизайнеры'}>
-        <Tools />
-      </Heading>
+      <div className="controls">
+        <IconButton title="Вернуть карточку" disabled={!undo} onClick={undo} aria-keyshortcuts="ArrowUp">
+          <ArrowCounterClockwise weight="bold" />
+        </IconButton>
+        <RoleTabs />
+        <FilterButton />
+      </div>
       {cur ? (
-        <SwipeCard
-          x={cur}
-          key={cur.id}
-          total={pool.length}
-          index={pool.length - cards.length + 1}
-          undo={undo}
-        />
+        <>
+          <div className="pile">
+            {previews.map((item, i) => (
+              <button
+                key={item.id}
+                className={'peek ' + (i === 0 ? 'left' : 'right')}
+                aria-label={'Показать карточку «' + item.title + '»'}
+                onClick={() => pick(item.id)}
+              >
+                <img className="cover" draggable="false" src={item.cover} alt="" />
+              </button>
+            ))}
+            <SwipeCard x={cur} key={cur.id} undo={undo} chooseNext={() => pick(null)} />
+            <div className="sr" aria-live="polite">
+              {cur.title}, {cash(cur.price)}, {duration(cur.days)}
+            </div>
+          </div>
+          <div className="tips">
+            <button className="key-tip" onClick={() => show('help')}>
+              <kbd>
+                <ArrowLeft weight="bold" />
+              </kbd>
+              Листай мышью или стрелками
+              <kbd>
+                <ArrowRight weight="bold" />
+              </kbd>
+            </button>
+            <button className="touch-tip" onClick={() => show('help')}>
+              <HandSwipeLeft />
+              Смахни карточку влево или вправо
+            </button>
+          </div>
+        </>
       ) : pool.length ? (
-        <Blank title="На сегодня всё" body="Ты посмотрел все карточки в этой подборке.">
-          <button className="primary" onClick={() => send({ type: 'restart' })}>
+        <Blank
+          title="Подборка закончилась"
+          body="Ты просмотрел все карточки. Можно вернуться к пропущенным."
+        >
+          <button
+            className="primary"
+            onClick={() => {
+              pick(null)
+              send({ type: 'restart' })
+            }}
+          >
             <ArrowsClockwise />
             Смотреть заново
           </button>
@@ -566,7 +725,7 @@ function Feed() {
   return (
     <>
       {own && <Back to="profile">Профиль</Back>}
-      {saved && <Back to="discover">К подбору</Back>}
+
       <Heading
         title={
           own
@@ -589,15 +748,18 @@ function Feed() {
         )}
       </Heading>
       {!own && (
-        <label className="search">
-          <MagnifyingGlass />
-          <input
-            type="search"
-            value={q}
-            placeholder={designer ? 'Поиск по заказам и заказчикам' : 'Имя, навык или название проекта'}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
+        <div className="find">
+          <RoleTabs />
+          <label className="search">
+            <MagnifyingGlass />
+            <input
+              type="search"
+              value={q}
+              placeholder={designer ? 'Поиск по заказам и заказчикам' : 'Дизайнер, навык или проект'}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
+        </div>
       )}
       {!own && (
         <div className="chips">
@@ -637,9 +799,9 @@ function Feed() {
         </Blank>
       ) : saved && !base.length ? (
         <Blank
-          icon={BookmarkSimple}
+          icon={Heart}
           title="Пока пусто"
-          body="Нажми на закладку в карточке, чтобы вернуться к ней позже."
+          body="Нажми на сердечко в карточке, чтобы вернуться к ней позже."
         >
           <button className="primary" onClick={() => go('discover')}>
             К подбору
@@ -865,7 +1027,7 @@ function Profile() {
             <div>
               <span>
                 <Star weight="fill" />
-                {p.rating.toFixed(1)}
+                {p.rating.toFixed(1).replace('.', ',')}
               </span>
               <small>Рейтинг</small>
             </div>
@@ -891,7 +1053,7 @@ function Profile() {
               icon={designer ? ImageSquare : Briefcase}
               click={() => go('posts')}
             />
-            <MenuRow label="Избранное" icon={BookmarkSimple} click={() => go('saved')} />
+            <MenuRow label="Избранное" icon={Heart} click={() => go('saved')} />
             <MenuRow label="Чаты и задачи" icon={ChatsCircle} click={() => go('inbox')} />
             <MenuRow label="Мои отзывы" icon={Star} click={() => show('reviews')} />
           </div>
@@ -963,12 +1125,12 @@ function Details({ x, task }) {
   return (
     <Modal title={x.kind === 'job' ? 'О заказе' : 'Работа в портфолио'} wide>
       <div className="details">
-        <div className="full-art">
+        <div className={cx('full-art', !x.cover.startsWith('data:') && 'stock')}>
           <img alt={x.title} src={x.cover} />
           {!yours && !task && <Save x={x} />}
         </div>
         <div className="work-copy">
-          <InfoBlock x={x} full />
+          <InfoBlock x={x} />
           {!task && (
             <div className="action-row">
               {yours && (
@@ -1045,29 +1207,29 @@ function Help() {
         <div>
           <Cards weight="duotone" />
           <p>
-            <b>Найди пару</b>Дизайнеры листают заказы, а заказчики выбирают по портфолио. Роль можно
-            сменить в профиле.
+            <b>Выбери подборку</b>В «Заказах» ты дизайнер. Нажми «Портфолио», чтобы выбирать работы от имени
+            заказчика.
           </p>
         </div>
         <div>
           <HandSwipeRight weight="duotone" />
           <p>
-            <b>Решай свайпом</b>Влево, чтобы пропустить. Вправо, чтобы написать. На компьютере работают
-            и стрелки клавиатуры.
+            <b>Решай свайпом</b>Влево, чтобы пропустить. Вправо, чтобы написать. На компьютере работают и
+            стрелки клавиатуры.
           </p>
         </div>
         <div>
           <Plus weight="bold" />
           <p>
-            <b>Размести своё</b>Добавь работу или опиши заказ через плюс. Карточка появится в ленте
-            другой роли.
+            <b>Размести своё</b>Добавь работу или опиши заказ через плюс. Карточка появится в ленте другой
+            роли.
           </p>
         </div>
         <div>
           <ChatsCircle weight="duotone" />
           <p>
-            <b>Договорись в чате</b>После отклика обсудите условия, начните проект и оставьте отзывы о
-            работе.
+            <b>Договорись в чате</b>После отклика в чате можно принять проект, завершить его и оставить
+            отзыв.
           </p>
         </div>
       </div>
@@ -1243,11 +1405,7 @@ function Edit({ profile, item }) {
       })
       go('posts')
       toast(
-        item
-          ? 'Изменения сохранены'
-          : designer
-            ? 'Работа в ленте заказчика'
-            : 'Заказ в ленте дизайнера',
+        item ? 'Изменения сохранены' : designer ? 'Работа в ленте заказчика' : 'Заказ в ленте дизайнера',
       )
     }
   }
@@ -1268,7 +1426,7 @@ function Edit({ profile, item }) {
         </div>
         {!profile && (
           <div className="samples">
-            {Array.from({ length: 6 }, (_, i) => 'work' + (i + 1) + '.webp').map((url, i) => (
+            {(designer ? workCovers : jobCovers).map((url, i) => (
               <button
                 type="button"
                 key={url}
@@ -1315,9 +1473,7 @@ function Edit({ profile, item }) {
               {designer ? 'О проекте' : 'Описание заказа'}
               <textarea
                 placeholder={
-                  designer
-                    ? 'Над чем ты работал и что получилось?'
-                    : 'Опиши задачу и ожидаемый результат'
+                  designer ? 'Над чем ты работал и что получилось?' : 'Опиши задачу и ожидаемый результат'
                 }
                 rows="3"
                 maxLength="1400"
@@ -1361,7 +1517,10 @@ function Edit({ profile, item }) {
 }
 function Reply({ item: x, review = false }) {
   const { designer, send, close, go, toast } = useApp()
-  const [text, set] = useState(''),
+  const greeting = designer
+    ? 'Привет! Хочу поработать над вашим проектом. Могу начать на этой неделе. Обсудим детали?'
+    : 'Привет! Понравилась ваша работа. Хочу обсудить похожий проект. Когда вы свободны?'
+  const [text, set] = useState(review ? '' : greeting),
     [score, rate] = useState(5)
   const title = review ? 'Оставить отзыв' : designer ? 'Откликнуться' : 'Предложить проект'
   const submit = (e) => {
@@ -1379,11 +1538,19 @@ function Reply({ item: x, review = false }) {
   return (
     <Modal title={title}>
       <form className="form" onSubmit={submit}>
-        <p className="mini-title">{review ? x.item.title : x.title}</p>
+        <div className="subject mini-title">
+          <img alt="" src={(review ? x.item : x).cover} />
+          <span>
+            <b>{review ? x.item.title : x.title}</b>
+            <small>
+              {cash((review ? x.item : x).price)} · {duration((review ? x.item : x).days)}
+            </small>
+          </span>
+        </div>
         {review && (
           <div className="rating-bar">
             {[1, 2, 3, 4, 5].map((i) => (
-              <IconButton key={i} title={'Оценка ' + i} onClick={() => rate(i)}>
+              <IconButton key={i} title={'Оценка ' + i} aria-pressed={i === score} onClick={() => rate(i)}>
                 <Star weight={i <= score ? 'fill' : 'regular'} />
               </IconButton>
             ))}
@@ -1406,22 +1573,16 @@ function Reply({ item: x, review = false }) {
             required
           />
         </label>
-        {!text && !review && (
-          <button
-            type="button"
-            className="textbtn"
-            onClick={() =>
-              set(
-                designer
-                  ? 'Привет! Заинтересовал ваш проект. Могу начать на этой неделе. Обсудим детали?'
-                  : 'Привет! Понравилась ваша работа. Хочу обсудить похожий проект. Когда вы свободны?',
-              )
-            }
-          >
-            Подставить пример
-          </button>
-        )}
-        <small>Демо · сообщение сохранится в этом браузере.</small>
+        <div className="reply-info">
+          <small>
+            {review ? 'Отзыв сохранится в этом браузере.' : 'Демо · сообщение видно только здесь.'}
+          </small>
+          {!review && (
+            <button type="button" className="textbtn" onClick={() => set(text ? '' : greeting)}>
+              {text ? 'Очистить' : 'Вставить пример'}
+            </button>
+          )}
+        </div>
         <button className="primary" disabled={!text.trim()}>
           <PaperPlaneTilt weight="fill" />
           {review ? 'Сохранить отзыв' : 'Отправить'}
@@ -1465,10 +1626,12 @@ function Share() {
   )
 }
 function Overlays() {
-  const { modal, close, choose, send, s, p, toast, go } = useApp()
+  const { modal, close, choose, send, s, p, toast, go, setFilters } = useApp()
   if (!modal) return null
   const { name, data } = modal
   switch (name) {
+    case 'create':
+      return <PublishChoice />
     case 'publish':
       return <Edit item={data} />
     case 'profile':
@@ -1493,11 +1656,7 @@ function Overlays() {
           <div className="form">
             <p>У каждой роли свой профиль. Все чаты и публикации останутся на месте.</p>
             {Object.entries(roles).map(([v, n]) => (
-              <button
-                key={v}
-                className="pick-role"
-                onClick={() => (s.role === v ? close() : choose(v))}
-              >
+              <button key={v} className="pick-role" onClick={() => (s.role === v ? close() : choose(v))}>
                 <Person user={s.people[v]} caption={n} rating={false} />
                 {s.role === v ? <Check weight="bold" /> : <CaretRight />}
               </button>
@@ -1547,7 +1706,8 @@ function Overlays() {
                 'Сбросить',
                 () => {
                   send({ type: 'reset' })
-                  go('start')
+                  setFilters({})
+                  go('discover')
                 },
               ]
       return (
@@ -1577,7 +1737,7 @@ function App() {
     timer = useRef()
   const p = activeProfile(s),
     designer = s.role === 'design',
-    page = !p || !route[0] ? 'start' : Object.hasOwn(labels, route[0]) ? route[0] : 'discover'
+    page = Object.hasOwn(labels, route[0]) ? route[0] : 'discover'
   const toast = (txt) => {
     say(txt)
     clearTimeout(timer.current)
@@ -1585,8 +1745,10 @@ function App() {
   }
   const close = () => dialog(null),
     show = (name, data) => dialog({ name, data })
+  const live = useRef(s)
   const send = (action) => {
-    const next = reduce(s, action)
+    const next = reduce(live.current, action)
+    live.current = next
     setState(next)
     try {
       localStorage.setItem(key, JSON.stringify(next))
@@ -1600,13 +1762,13 @@ function App() {
     close()
     setQ('')
     setRoute(to.split('/'))
-    if (location.hash !== '#' + to) location.hash = to
+    if (location.hash !== '#' + to) history.pushState(null, '', '#' + to)
     window.scrollTo(0, 0)
   }
-  const choose = (role) => {
+  const choose = (role, destination = 'discover') => {
     send({ type: 'role', role })
     setFilters({})
-    go('discover')
+    go(destination)
   }
   useEffect(() => {
     const navigation = () => {
@@ -1617,7 +1779,8 @@ function App() {
     }
     const reload = (e) => {
       if (e.key === key) {
-        setState(load())
+        live.current = load()
+        setState(live.current)
         close()
       }
     }
@@ -1651,26 +1814,22 @@ function App() {
         setQ,
       }}
     >
-      {page === 'start' ? (
-        <Intro />
-      ) : (
-        <div className={cx('shell', page === 'thread' && 'messaging')}>
-          <Navigation />
-          <main className={cx('body', 'page-' + page)} key={page + s.role}>
-            {page === 'discover' ? (
-              <Discover />
-            ) : page === 'profile' ? (
-              <Profile />
-            ) : page === 'inbox' ? (
-              <Inbox />
-            ) : page === 'thread' ? (
-              <Chat tid={route[1]} />
-            ) : (
-              <Feed />
-            )}
-          </main>
-        </div>
-      )}
+      <div className={cx('shell', page === 'thread' && 'messaging')}>
+        <Navigation />
+        <main className={cx('body', 'page-' + page)} key={page + s.role}>
+          {page === 'discover' ? (
+            <Discover />
+          ) : page === 'profile' ? (
+            <Profile />
+          ) : page === 'inbox' ? (
+            <Inbox />
+          ) : page === 'thread' ? (
+            <Chat tid={route[1]} />
+          ) : (
+            <Feed />
+          )}
+        </main>
+      </div>
       <Overlays key={modal?.name} />
       {message && !modal && (
         <div role="status" className="toast">
