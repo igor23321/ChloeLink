@@ -1,11 +1,20 @@
 export const roles = { design: 'Дизайнер', client: 'Заказчик' }
-export const categories = ['UX/UI', 'Брендинг', 'Веб-дизайн', 'Графика', 'Упаковка', '3D-дизайн', 'Другое']
+export const categories = [
+  'UX/UI',
+  'Брендинг',
+  'Веб-дизайн',
+  'Графика',
+  'Упаковка',
+  '3D-дизайн',
+  'Другое',
+]
 export const stages = { talk: 'Обсуждение', active: 'В работе', done: 'Завершено' }
 export const key = 'chloe-link.demo.1'
 export const other = (r) => (r === 'design' ? 'client' : 'design')
 export const activeProfile = (s) => s.people[s.role]
 export const need = (r) => (r === 'design' ? 'job' : 'work')
-export const time = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+export const time = (t) =>
+  new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 export const cash = (n) => Number(n).toLocaleString('ru-RU') + ' ₽'
 export const plural = (n, one, two, many) =>
   n % 100 >= 11 && n % 100 <= 14 ? many : n % 10 === 1 ? one : n % 10 > 1 && n % 10 < 5 ? two : many
@@ -45,6 +54,7 @@ export function filterItems(items, f = {}, people = {}) {
   return found
 }
 export const jobCovers = [
+  'bloom.webp',
   'mascot.webp',
   'limbo.webp',
   'pace.webp',
@@ -62,6 +72,18 @@ export const workCovers = [
   'brand-4.webp',
 ]
 const jobSamples = [
+  [
+    'j9',
+    'p7',
+    'Bloom Coffee',
+    'Брендинг',
+    55000,
+    14,
+    8,
+    'Айдентика для кофейни Bloom',
+    'Открываем кофейню в центре города. Нужен логотип, дизайн стаканов и упаковки для зерна.',
+    'Хотим сохранить характер маленькой районной кофейни. Нравятся простые иллюстрации и крупные буквы, как на примерах. Предложите два варианта знака. После выбора подготовьте макеты для вывески, двух размеров стаканов и пакета кофейных зёрен. Развёртки пришлём, исходники нужны в векторе.',
+  ],
   [
     'j6',
     'p6',
@@ -257,13 +279,13 @@ const bio = [
   'Занимаюсь упаковкой и предметной съёмкой. Веду проект до цветопробы.',
   'Разрабатываю фирменные стили для локальных марок.',
   'Продюсер в студии Volna. Веду проекты для артистов и брендов одежды.',
-  'Открываю кофейни Buna Coffee и развиваю собственную обжарку.',
+  'Запускаю небольшие кофейни и развиваю собственную обжарку.',
   'Руковожу проектами в архитектурном бюро Forma.',
   'Организую фестиваль Pulse и городские забеги Pace.',
   'Запускаю новые продукты. Сейчас работаю над Limbo и Sola Skin.',
   'Открываю Grid Studio вместе с командой архитекторов.',
 ]
-const catalogVersion = 2
+const catalogVersion = 3
 function examples() {
   const jobs = jobSamples.map(
     ([id, owner, company, cat, price, days, responses, title, body, brief = ''], i) => ({
@@ -279,6 +301,7 @@ function examples() {
       brief,
       kind: 'job',
       cover: jobCovers[i],
+      ...(id === 'j9' ? { gallery: ['bloom-sign.webp', 'bloom-bags.webp'] } : {}),
     }),
   )
   const works = workSamples.map(([id, owner, cat, price, days, title, body, brief = ''], i) => ({
@@ -293,7 +316,8 @@ function examples() {
     kind: 'work',
     cover: workCovers[i],
   }))
-  return [...jobs, ...works]
+  const order = ['j9', 'j7', 'j8', 'j3', 'j6', 'j2', 'j4', 'j0', 'j1', 'j5']
+  return [...jobs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)), ...works]
 }
 export function restore(saved) {
   if (
@@ -310,14 +334,21 @@ export function restore(saved) {
   const ids = new Set(saved.items.map((item) => item.id))
   const touched = new Set([
     ...saved.threads.map((t) => t.item.id),
+    ...saved.people.design.stars,
+    ...saved.people.design.skipped,
     ...saved.people.client.stars,
     ...saved.people.client.skipped,
   ])
   const additions = entries.filter(
-    (item) => /^[jw][678]$/.test(item.id) && !ids.has(item.id) && !touched.has(item.id),
+    (item) =>
+      (item.id === 'j9' || (!(saved.version >= 2) && /^[jw][678]$/.test(item.id))) &&
+      !ids.has(item.id) &&
+      !touched.has(item.id),
   )
   const old = saved.items.map((item) =>
-    item.kind === 'work' && !touched.has(item.id) ? (entries.find((x) => x.id === item.id) ?? item) : item,
+    !(saved.version >= 2) && item.kind === 'work' && !touched.has(item.id)
+      ? (entries.find((x) => x.id === item.id) ?? item)
+      : item,
   )
   const people = { ...saved.people }
   bio.forEach((value, i) => {
@@ -528,20 +559,46 @@ export function reduce(s, a) {
     case 'respond': {
       if (!text || !x || x.kind !== need(r) || linked(s, x.id) || x.owner === r) return s
       const local = x.owner === other(r)
-      const msgs = [{ by: r, text, at: now }]
+      const price = a.price ?? x.price,
+        days = a.days ?? x.days
+      if (
+        !Number.isSafeInteger(price) ||
+        price < 1 ||
+        price > 99999999 ||
+        !Number.isInteger(days) ||
+        days < 1 ||
+        days > 365
+      )
+        return s
+      const attachment = s.items.find((item) => item.id === a.attachmentId && item.owner === r)
+      if (a.attachmentId && !attachment) return s
+      if (
+        a.image &&
+        (attachment || !/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(a.image))
+      )
+        return s
+      const msgs = [
+        {
+          by: r,
+          text,
+          at: now,
+          ...(attachment ? { attachment: { ...attachment } } : {}),
+          ...(a.image ? { image: a.image } : {}),
+        },
+      ]
       if (!local)
         msgs.push({
           by: x.owner,
           text:
             r === 'design'
-              ? 'Привет! Спасибо за отклик. Когда сможете начать и как вам удобнее обсудить детали?'
-              : 'Привет! Спасибо за предложение. Расскажите, что нужно сделать и в какие сроки?',
+              ? 'Спасибо за отклик! Когда сможете показать первые эскизы?'
+              : 'Спасибо за предложение! У вас есть примеры стиля, который вам нравится?',
           at: now,
         })
       const newThread = {
         id: id(),
         parties: { [r]: r, [other(r)]: x.owner },
-        item: { ...x },
+        item: { ...x, price, days },
         status: 'talk',
         messages: msgs,
         unreadFor: local ? [x.owner] : [],

@@ -1,0 +1,42 @@
+// The build supplies revision and the exact list of static files. Keep this cache
+// independent of other projects served from the same GitHub Pages origin.
+const root = new URL(self.registration.scope)
+const prefix = 'chloe-link/' + root.pathname + '/'
+const name = prefix + revision
+const files = new Set(assets.map((path) => new URL(path, root).href))
+const index = new URL('index.html', root).href
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(name)
+      .then((cache) => cache.addAll(Array.from(files, (url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  )
+})
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys()
+      await Promise.all(
+        keys.filter((key) => key.startsWith(prefix) && key !== name).map((key) => caches.delete(key)),
+      )
+      await self.clients.claim()
+    })(),
+  )
+})
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  if (request.method !== 'GET') return
+  const u = new URL(request.url)
+  if (u.origin !== root.origin || !u.pathname.startsWith(root.pathname)) return
+  const page =
+    request.mode === 'navigate' &&
+    (u.pathname === root.pathname || u.pathname === root.pathname + 'index.html')
+  if (page) {
+    event.respondWith(fetch(request).catch(async () => (await caches.open(name)).match(index)))
+  } else if (files.has(u.href) && u.href !== index) {
+    event.respondWith(
+      caches.open(name).then(async (cache) => (await cache.match(request)) || fetch(request)),
+    )
+  }
+})

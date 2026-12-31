@@ -2,13 +2,18 @@ import React, { createContext, useContext, useState, useRef, useEffect, useLayou
 import { createRoot } from 'react-dom/client'
 import {
   ArrowsLeftRight,
+  CaretLeft,
+  ArrowsOutSimple,
+  Sun,
+  Moon,
+  LinkSimple,
+  Paperclip,
   UserCircle,
   Cards,
   PaperPlaneTilt,
   Heart,
   Wallet,
   SquaresFour,
-  ArrowRight,
   SlidersHorizontal,
   Briefcase,
   ChatsCircle,
@@ -31,7 +36,6 @@ import {
   ArrowsClockwise,
   ImageSquare,
   HandSwipeRight,
-  HandSwipeLeft,
   CheckCircle,
   ArrowCounterClockwise,
 } from '@phosphor-icons/react'
@@ -143,7 +147,7 @@ function Navigation() {
       <header className="top">
         <div className="bar">
           <button className="brand" onClick={() => go('discover')} aria-label="Chloe Link, подбор">
-            <Link weight="bold" />
+            <LinkSimple weight="bold" />
             Chloe Link
           </button>
           <nav className="routes" aria-label="Разделы">
@@ -174,7 +178,7 @@ function Navigation() {
               Разместить
             </button>
             <button className="me" aria-label="Профиль" onClick={() => go('profile')}>
-              <Face user={p} size={36} />
+              <Face user={p} size={40} />
               <span>
                 <b>{p.name.split(' ')[0]}</b>
                 <small>{roles[s.role]}</small>
@@ -342,7 +346,8 @@ function FilterButton() {
   const n = Object.values(filters).filter(Boolean).length
   return (
     <IconButton title="Фильтры" className={cx('filter', n && 'active')} onClick={() => show('filters')}>
-      <SlidersHorizontal />
+      <SlidersHorizontal weight="bold" />
+      <span>Фильтры</span>
       {n > 0 && <em>{n}</em>}
     </IconButton>
   )
@@ -355,7 +360,7 @@ function Owner({ x }) {
     user = s.people[x.owner]
   return (
     <button className="owner" onClick={() => show('person', x.owner)}>
-      <Face user={user} size={34} />
+      <Face user={user} size={44} />
       <span>
         <b>{user.name}</b>
         <small>{cardCaption(x)}</small>
@@ -367,24 +372,121 @@ function Owner({ x }) {
     </button>
   )
 }
-function Facts({ x }) {
+function Gallery({ x, onOpen, showSave = true, detail = false, first = 0, remember }) {
+  const images = [x.cover, ...(x.gallery || [])]
+  const [index, setIndex] = useState(Math.min(first, images.length - 1))
+  function selectImage(i) {
+    setIndex(i)
+    remember?.(i)
+  }
+  const step = (dir) => selectImage((index + dir + images.length) % images.length)
+  const pic = (
+    <img
+      draggable={false}
+      key={images[index]}
+      className="cover"
+      src={images[index]}
+      alt={detail ? x.title : ''}
+      fetchPriority="high"
+    />
+  )
   return (
-    <div className="facts">
-      <span>
-        <Wallet />
-        {x.kind === 'work' ? 'от ' : ''}
-        {cash(x.price)}
-      </span>
-      <span>
-        <Clock />
-        {duration(x.days)}
-      </span>
-      {x.kind === 'job' && (
-        <span>
-          <ChatsCircle />
-          {x.responses} {plural(x.responses, 'отклик', 'отклика', 'откликов')}
-        </span>
+    <div
+      className={cx('gallery', detail && 'full-art', detail && !x.cover.startsWith('data:') && 'stock')}
+    >
+      <button
+        className={cx('open-work', images[index] === 'bloom.webp' && 'bloom-cover')}
+        onClick={() => onOpen(index)}
+        aria-label={(detail ? 'Увеличить ' : 'Открыть ') + x.title}
+      >
+        {pic}
+      </button>
+      {!detail && <span className="chip">{x.cat}</span>}
+      {showSave && <Save x={x} />}
+      {images.length > 1 && (
+        <>
+          <IconButton title="Предыдущее фото" className="gallery-prev" onClick={() => step(-1)}>
+            <CaretLeft weight="bold" />
+          </IconButton>
+          <IconButton title="Следующее фото" className="gallery-next" onClick={() => step(1)}>
+            <CaretRight weight="bold" />
+          </IconButton>
+          <div className="photonav">
+            {images.map((url, i) => (
+              <button
+                type="button"
+                aria-label={'Фото ' + (i + 1)}
+                aria-pressed={i === index}
+                key={url}
+                onClick={() => selectImage(i)}
+              >
+                <i />
+              </button>
+            ))}
+          </div>
+        </>
       )}
+      <IconButton className="enlarge" title="На весь экран" onClick={() => onOpen(index, true)}>
+        <ArrowsOutSimple weight="bold" />
+      </IconButton>
+    </div>
+  )
+}
+function Viewer({ item: x, first }) {
+  const { close } = useApp()
+  const images = [x.cover, ...(x.gallery || [])]
+  const [at, setAt] = useState(first)
+  const step = (dir) => setAt((i) => (i + dir + images.length) % images.length)
+  useEffect(() => {
+    const key = (e) => {
+      if (e.key === 'ArrowRight') step(1)
+      if (e.key === 'ArrowLeft') step(-1)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [images.length])
+  return (
+    <Modal title={x.title} wide>
+      <div className="viewing">
+        <button onClick={close} aria-label="Свернуть изображение">
+          <img src={images[at]} alt={x.title} />
+        </button>
+        {images.length > 1 && (
+          <div className="view-nav">
+            <IconButton title="Предыдущее фото" onClick={() => step(-1)}>
+              <CaretLeft />
+            </IconButton>
+            {at + 1} / {images.length}
+            <IconButton title="Следующее фото" onClick={() => step(1)}>
+              <CaretRight />
+            </IconButton>
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}
+function Facts({ x }) {
+  const job = x.kind === 'job'
+  return (
+    <div className={cx('facts', x.price >= 1000000 && 'large-amount')}>
+      <div>
+        <Wallet />
+        <span>
+          <small>{job ? 'Бюджет' : 'Стоимость'}</small>
+          <b>
+            {job ? '' : 'от '}
+            {cash(x.price)}
+          </b>
+        </span>
+      </div>
+      <div>
+        <Clock />
+        <span>
+          <small>{job ? 'Срок' : 'Срок работы'}</small>
+          <b>{duration(x.days)}</b>
+        </span>
+      </div>
     </div>
   )
 }
@@ -396,7 +498,8 @@ function SwipeCard({ x, undo, chooseNext }) {
     busy = useRef(false),
     timer = useRef(null)
   const response = designer ? 'Откликнуться' : 'Предложить проект'
-  const details = () => show('detail', x)
+  const gallerySlide = useRef(0)
+  const details = () => show('detail', { ...x, first: gallerySlide.current })
   const clear = () => {
     if (!frame.current) return
     const node = frame.current
@@ -419,7 +522,7 @@ function SwipeCard({ x, undo, chooseNext }) {
       busy.current = true
       node.classList.remove('dragging')
       node.classList.add('exiting')
-      paint(-Math.max(innerWidth * 0.67 + 180, 520), 28, -1)
+      paint(-Math.max(innerWidth + 180, 520), 28, -1)
       timer.current = setTimeout(
         () => {
           send({ type: 'skip', id: x.id })
@@ -459,7 +562,12 @@ function SwipeCard({ x, undo, chooseNext }) {
   })
   const down = (e) => {
     noClick.current = false
-    if (busy.current || e.button !== 0 || !e.isPrimary || e.target.closest('.save,.decide,.owner,.more'))
+    if (
+      busy.current ||
+      e.button !== 0 ||
+      !e.isPrimary ||
+      e.target.closest('.icon,.decide,.owner,.photonav,.read-brief')
+    )
       return
     start.current = {
       x: e.clientX,
@@ -487,7 +595,7 @@ function SwipeCard({ x, undo, chooseNext }) {
       frame.current.setPointerCapture(e.pointerId)
       frame.current.classList.add('dragging')
     }
-    paint(dx, Math.min(54, Math.max(-54, dy * 0.16)), dx / (a.width * 0.2))
+    paint(dx, Math.min(54, Math.max(-54, dy * 0.16)), dx / Math.min(90, a.width * 0.2))
   }
   const up = (e, cancel = false) => {
     const a = start.current
@@ -522,17 +630,15 @@ function SwipeCard({ x, undo, chooseNext }) {
       aria-label={x.title}
     >
       <div className="visual">
-        <button className="open-work" onClick={details} aria-label={'Открыть ' + x.title}>
-          <img
-            draggable="false"
-            className={'cover ' + (x.cover === 'mascot.webp' ? 'mascot' : '')}
-            src={x.cover}
-            alt=""
-            fetchPriority="high"
-          />
-          <span className="chip">{x.cat}</span>
-        </button>
-        <Save x={x} />
+        <Gallery
+          x={x}
+          remember={(i) => {
+            gallerySlide.current = i
+          }}
+          onOpen={(first, zoom) =>
+            zoom ? show('zoom', { item: x, first }) : show('detail', { ...x, first })
+          }
+        />
         <div className="intent pass" aria-hidden="true">
           <X weight="bold" />
           Пропустить
@@ -545,15 +651,19 @@ function SwipeCard({ x, undo, chooseNext }) {
       <div className="card-copy">
         <div className="by">
           <Owner x={x} />
-          <button className="more" onClick={details}>
-            Подробнее
+          <IconButton title="Подробнее" className="more" onClick={details}>
             <ArrowUpRight weight="bold" />
+          </IconButton>
+        </div>
+        <div className="summary">
+          <button className="brief" onClick={details}>
+            <h1>{x.title}</h1>
+            <p>{x.body}</p>
+          </button>
+          <button className="read-brief" onClick={details}>
+            {designer ? 'Весь бриф' : 'О работе'} <CaretRight weight="bold" />
           </button>
         </div>
-        <button className="brief" onClick={details}>
-          <h1>{x.title}</h1>
-          <p>{x.body}</p>
-        </button>
         <Facts x={x} />
         <div className="decide">
           <button className="skip" onClick={() => run('skip')} aria-keyshortcuts="ArrowLeft">
@@ -561,12 +671,47 @@ function SwipeCard({ x, undo, chooseNext }) {
             <span>Пропустить</span>
           </button>
           <button className="primary" onClick={() => run('respond')} aria-keyshortcuts="ArrowRight">
-            <PaperPlaneTilt weight="fill" />
             {response}
+            <PaperPlaneTilt weight="fill" />
           </button>
         </div>
       </div>
     </article>
+  )
+}
+function Upcoming({ items, onPick }) {
+  const { designer, go } = useApp()
+  if (!items.length) return null
+  return (
+    <section className="upcoming">
+      <div className="queue-title">
+        <h2>Дальше в подборке</h2>
+        <button onClick={() => go('feed')}>
+          Вся лента <ArrowUpRight weight="bold" />
+        </button>
+      </div>
+      <div className="row">
+        {items.slice(0, 5).map((x) => (
+          <button
+            key={x.id}
+            onClick={() => {
+              onPick(x.id)
+              window.scrollTo(0, 0)
+            }}
+            aria-label={'Показать карточку «' + x.title + '»'}
+          >
+            <div className="row-img">
+              <img draggable={false} src={x.cover} className="cover" alt="" />
+              <span>
+                {designer ? '' : 'от '}
+                {cash(x.price)}
+              </span>
+            </div>
+            <b>{x.title}</b>
+          </button>
+        ))}
+      </div>
+    </section>
   )
 }
 function Discover() {
@@ -579,7 +724,7 @@ function Discover() {
   )
   const remaining = pool.filter((x) => !p.skipped.includes(x.id))
   const cur = remaining.find((x) => x.id === picked) || remaining[0]
-  const previews = remaining.filter((x) => x !== cur).slice(0, 2)
+  const previews = remaining.filter((x) => x !== cur)
   const lastSkip = [...p.skipped].reverse().find((id) => pool.some((x) => x.id === id))
   const undo = lastSkip
     ? () => {
@@ -591,45 +736,34 @@ function Discover() {
   return (
     <div className="discovery">
       <div className="controls">
-        <IconButton title="Вернуть карточку" disabled={!undo} onClick={undo} aria-keyshortcuts="ArrowUp">
-          <ArrowCounterClockwise weight="bold" />
-        </IconButton>
         <RoleTabs />
-        <FilterButton />
+        <div className="deal-tools">
+          <IconButton
+            title="Вернуть карточку"
+            className="undo"
+            disabled={!undo}
+            onClick={undo}
+            aria-keyshortcuts="ArrowUp"
+          >
+            <ArrowCounterClockwise weight="bold" />
+          </IconButton>
+          <FilterButton />
+        </div>
       </div>
       {cur ? (
         <>
           <div className="pile">
-            {previews.map((item, i) => (
-              <button
-                key={item.id}
-                className={'peek ' + (i === 0 ? 'left' : 'right')}
-                aria-label={'Показать карточку «' + item.title + '»'}
-                onClick={() => pick(item.id)}
-              >
-                <img className="cover" draggable="false" src={item.cover} alt="" />
-              </button>
-            ))}
             <SwipeCard x={cur} key={cur.id} undo={undo} chooseNext={() => pick(null)} />
             <div className="sr" aria-live="polite">
               {cur.title}, {cash(cur.price)}, {duration(cur.days)}
             </div>
           </div>
-          <div className="tips">
-            <button className="key-tip" onClick={() => show('help')}>
-              <kbd>
-                <ArrowLeft weight="bold" />
-              </kbd>
-              Листай мышью или стрелками
-              <kbd>
-                <ArrowRight weight="bold" />
-              </kbd>
-            </button>
-            <button className="touch-tip" onClick={() => show('help')}>
-              <HandSwipeLeft />
-              Смахни карточку влево или вправо
-            </button>
-          </div>
+          <button className="how" onClick={() => show('help')}>
+            <HandSwipeRight />{' '}
+            <span className="on-desktop">Листай карточки мышью или стрелками на клавиатуре</span>
+            <span className="on-mobile">Смахни карточку влево или вправо</span>
+          </button>
+          <Upcoming items={previews} onPick={pick} />
         </>
       ) : pool.length ? (
         <Blank
@@ -960,6 +1094,24 @@ function Chat({ tid }) {
               </div>
             ) : (
               <div key={i} className={cx('bubble', m.by === s.role && 'out')}>
+                {m.image && (
+                  <button
+                    className="chat-image"
+                    onClick={() =>
+                      show('zoom', { item: { title: 'Вложение', cover: m.image }, first: 0 })
+                    }
+                  >
+                    <img alt="Открыть вложение" src={m.image} />
+                  </button>
+                )}
+                {m.attachment && (
+                  <button className="attached" onClick={() => show('task', m.attachment)}>
+                    <img alt="" src={m.attachment.cover} />
+                    <span>
+                      <Paperclip /> {m.attachment.title}
+                    </span>
+                  </button>
+                )}
                 {m.text}
                 <time>{time(m.at)}</time>
               </div>
@@ -1004,7 +1156,7 @@ function MenuRow({ icon: Pic, label, caption, click, children }) {
   )
 }
 function Profile() {
-  const { p, show, go, send, designer, s } = useApp()
+  const { p, show, go, send, designer, s, light, toggleTheme } = useApp()
   return (
     <>
       <Heading title="Профиль">
@@ -1068,6 +1220,12 @@ function Profile() {
                 aria-label={p.notify ? 'Включён' : 'Выключен'}
               />
             </MenuRow>
+            <MenuRow label="Светлая тема" icon={light ? Sun : Moon} click={toggleTheme}>
+              <i
+                className={cx('toggle', light && 'yes')}
+                aria-label={light ? 'Включена' : 'Выключена'}
+              />
+            </MenuRow>
             <MenuRow label="Поделиться приложением" icon={Link} click={() => show('share')} />
             <MenuRow label="Как это работает" icon={Question} click={() => show('help')} />
           </div>
@@ -1125,10 +1283,13 @@ function Details({ x, task }) {
   return (
     <Modal title={x.kind === 'job' ? 'О заказе' : 'Работа в портфолио'} wide>
       <div className="details">
-        <div className={cx('full-art', !x.cover.startsWith('data:') && 'stock')}>
-          <img alt={x.title} src={x.cover} />
-          {!yours && !task && <Save x={x} />}
-        </div>
+        <Gallery
+          x={x}
+          first={x.first || 0}
+          showSave={!yours && !task}
+          detail
+          onOpen={(first) => show('zoom', { item: x, first })}
+        />
         <div className="work-copy">
           <InfoBlock x={x} />
           {!task && (
@@ -1165,7 +1326,10 @@ function Member({ id }) {
   const { s, show } = useApp(),
     user = s.people[id]
   const entries = s.items.filter((x) => x.owner === id)
-  const work = other(s.role) === 'design'
+  const work =
+    id === 'design' ||
+    entries[0]?.kind === 'work' ||
+    (!entries.length && id !== 'client' && other(s.role) === 'design')
   return (
     <Modal title={work ? 'Дизайнер' : 'Заказчик'}>
       <div className="member">
@@ -1207,22 +1371,22 @@ function Help() {
         <div>
           <Cards weight="duotone" />
           <p>
-            <b>Выбери подборку</b>В «Заказах» ты дизайнер. Нажми «Портфолио», чтобы выбирать работы от имени
-            заказчика.
+            <b>Выбери подборку</b>В «Заказах» ты дизайнер. Нажми «Портфолио», чтобы выбирать работы от
+            имени заказчика.
           </p>
         </div>
         <div>
           <HandSwipeRight weight="duotone" />
           <p>
-            <b>Решай свайпом</b>Влево, чтобы пропустить. Вправо, чтобы написать. На компьютере работают и
-            стрелки клавиатуры.
+            <b>Решай свайпом</b>Влево, чтобы пропустить. Вправо, чтобы написать. На компьютере работают
+            и стрелки клавиатуры.
           </p>
         </div>
         <div>
           <Plus weight="bold" />
           <p>
-            <b>Размести своё</b>Добавь работу или опиши заказ через плюс. Карточка появится в ленте другой
-            роли.
+            <b>Размести своё</b>Добавь работу или опиши заказ через плюс. Карточка появится в ленте
+            другой роли.
           </p>
         </div>
         <div>
@@ -1333,13 +1497,13 @@ function FilterForm() {
     </Modal>
   )
 }
-async function photo(file, avatar) {
+async function photo(file, avatar, max = 1100) {
   if (file.size > 15 * 1024 * 1024 || !/^image\/(png|jpeg|webp|avif)$/i.test(file.type))
     throw Error('Выбери JPG, PNG, AVIF или WebP до 15 МБ.')
   const src = await createImageBitmap(file)
   const canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d')
-  const limit = avatar ? 320 : 1200
+  const limit = avatar ? 320 : max
   const scale = Math.min(1, limit / Math.max(src.width, src.height))
   canvas.width = Math.max(1, Math.round(src.width * scale))
   canvas.height = Math.max(1, Math.round(src.height * scale))
@@ -1369,6 +1533,25 @@ function Edit({ profile, item }) {
         ? 'Новая работа'
         : 'Новый заказ'
   const preview = profile ? form.avatar : form.cover
+  const gallery = form.gallery || []
+  async function addExamples(e) {
+    const files = [...e.target.files]
+    e.target.value = ''
+    if (!files.length) return
+    if (files.length + gallery.length > 3)
+      return error('Можно добавить ещё ' + (3 - gallery.length) + ' фото.')
+    wait(true)
+    error('')
+    try {
+      const images = []
+      for (const file of files) images.push(await photo(file, false, 880))
+      set((prev) => ({ ...prev, gallery: [...new Set([...(prev.gallery || []), ...images])] }))
+    } catch (ex) {
+      error(ex.name === 'Error' ? ex.message : 'Не удалось загрузить фото. Выбери другое.')
+    } finally {
+      wait(false)
+    }
+  }
   const file = async (e) => {
     const f = e.target.files?.[0]
     if (!f) return
@@ -1385,6 +1568,7 @@ function Edit({ profile, item }) {
   }
   const submit = (e) => {
     e.preventDefault()
+    if (busy) return
     const needed = profile ? ['name'] : ['title', 'body']
     if (needed.some((k) => !form[k]?.trim())) return error('Заполни обязательные поля.')
     if (!preview) return error('Добавь обложку работы или выбери пример.')
@@ -1405,7 +1589,11 @@ function Edit({ profile, item }) {
       })
       go('posts')
       toast(
-        item ? 'Изменения сохранены' : designer ? 'Работа в ленте заказчика' : 'Заказ в ленте дизайнера',
+        item
+          ? 'Изменения сохранены'
+          : designer
+            ? 'Работа в ленте заказчика'
+            : 'Заказ в ленте дизайнера',
       )
     }
   }
@@ -1453,6 +1641,35 @@ function Edit({ profile, item }) {
           </>
         ) : (
           <>
+            <div className="extras">
+              {gallery.map((url, i) => (
+                <button
+                  type="button"
+                  aria-label={'Убрать фото ' + (i + 1)}
+                  disabled={busy}
+                  key={url}
+                  onClick={() =>
+                    set((prev) => ({ ...prev, gallery: gallery.filter((_, k) => k !== i) }))
+                  }
+                >
+                  <img alt="" src={url} />
+                  <X weight="bold" />
+                </button>
+              ))}
+              {gallery.length < 3 && (
+                <label className="attach-input">
+                  <Plus />
+                  {gallery.length ? 'Ещё фото' : 'Добавить фото к обложке'}
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    disabled={busy}
+                    onChange={addExamples}
+                  />
+                </label>
+              )}
+            </div>
             <label>
               {designer ? 'Название работы' : 'Что нужно сделать?'}
               <input
@@ -1473,7 +1690,9 @@ function Edit({ profile, item }) {
               {designer ? 'О проекте' : 'Описание заказа'}
               <textarea
                 placeholder={
-                  designer ? 'Над чем ты работал и что получилось?' : 'Опиши задачу и ожидаемый результат'
+                  designer
+                    ? 'Над чем ты работал и что получилось?'
+                    : 'Опиши задачу и ожидаемый результат'
                 }
                 rows="3"
                 maxLength="1400"
@@ -1516,17 +1735,48 @@ function Edit({ profile, item }) {
   )
 }
 function Reply({ item: x, review = false }) {
-  const { designer, send, close, go, toast } = useApp()
+  const { s, designer, send, close, go, toast } = useApp()
+  const [price, setPrice] = useState(x.price ?? ''),
+    [days, setDays] = useState(x.days ?? ''),
+    [attach, setAttach] = useState('')
+  const [image, setImage] = useState(''),
+    [busy, wait] = useState(false),
+    [error, setError] = useState('')
+  const uploadReply = async (e) => {
+    const f = e.target.files?.[0]
+    if (!f) return
+    e.target.value = ''
+    wait(true)
+    setError('')
+    try {
+      setImage(await photo(f, false, 960))
+      setAttach('')
+    } catch (ex) {
+      setError(ex.name === 'Error' ? ex.message : 'Не удалось открыть фото. Выбери другое.')
+    } finally {
+      wait(false)
+    }
+  }
+  const entries = s.items.filter((e) => e.owner === s.role)
   const greeting = designer
-    ? 'Привет! Хочу поработать над вашим проектом. Могу начать на этой неделе. Обсудим детали?'
+    ? 'Привет! Могу взять проект «' + x.title + '» на этой неделе. Обсудим детали?'
     : 'Привет! Понравилась ваша работа. Хочу обсудить похожий проект. Когда вы свободны?'
   const [text, set] = useState(review ? '' : greeting),
     [score, rate] = useState(5)
   const title = review ? 'Оставить отзыв' : designer ? 'Откликнуться' : 'Предложить проект'
   const submit = (e) => {
     e.preventDefault()
-    if (!text.trim()) return
-    const next = send({ type: review ? 'review' : 'respond', text, id: x.id, stars: score })
+    if (!text.trim() || busy) return
+    const next = send({
+      type: review ? 'review' : 'respond',
+      text,
+      id: x.id,
+      stars: score,
+      price: +price,
+      days: +days,
+      attachmentId: attach,
+      image,
+    })
     if (review) {
       close()
       toast('Отзыв сохранён')
@@ -1547,10 +1797,93 @@ function Reply({ item: x, review = false }) {
             </small>
           </span>
         </div>
+        {!review && (
+          <>
+            <div className="split">
+              <label>
+                {designer ? 'Моя цена, ₽' : 'Бюджет, ₽'}
+                <input
+                  required
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="99999999"
+                  value={price}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+              </label>
+              <label>
+                Срок в днях
+                <input
+                  required
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  max="365"
+                  value={days}
+                  onChange={(e) => setDays(e.target.value)}
+                />
+              </label>
+            </div>
+            {!image && !!entries.length && (
+              <label>
+                {designer ? 'Приложить работу из портфолио' : 'Приложить свой заказ'}
+                <select
+                  value={attach}
+                  onChange={(e) => {
+                    setAttach(e.target.value)
+                    const job = entries.find((x) => x.id === e.target.value)
+                    if (!designer) {
+                      setPrice(job?.price ?? x.price)
+                      setDays(job?.days ?? x.days)
+                    }
+                  }}
+                >
+                  <option value="">Без вложения</option>
+                  {entries.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!attach && (
+              <div className="extras">
+                {image ? (
+                  <>
+                    <button type="button" aria-label="Убрать вложение" onClick={() => setImage('')}>
+                      <img alt="Вложение" src={image} />
+                      <X weight="bold" />
+                    </button>
+                    <small>{designer ? 'Пример работы' : 'Референс'}</small>
+                  </>
+                ) : (
+                  <label className="attach-input">
+                    <Paperclip />
+                    {busy ? 'Загрузка…' : designer ? 'Прикрепить пример работы' : 'Прикрепить референс'}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      disabled={busy}
+                      onChange={uploadReply}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+            {error && <span role="alert">{error}</span>}
+          </>
+        )}
         {review && (
           <div className="rating-bar">
             {[1, 2, 3, 4, 5].map((i) => (
-              <IconButton key={i} title={'Оценка ' + i} aria-pressed={i === score} onClick={() => rate(i)}>
+              <IconButton
+                key={i}
+                title={'Оценка ' + i}
+                aria-pressed={i === score}
+                onClick={() => rate(i)}
+              >
                 <Star weight={i <= score ? 'fill' : 'regular'} />
               </IconButton>
             ))}
@@ -1559,7 +1892,7 @@ function Reply({ item: x, review = false }) {
         <label>
           {review ? 'Как прошла работа?' : designer ? 'Сообщение заказчику' : 'Сообщение дизайнеру'}
           <textarea
-            rows="5"
+            rows="3"
             maxLength="1400"
             placeholder={
               review
@@ -1583,7 +1916,7 @@ function Reply({ item: x, review = false }) {
             </button>
           )}
         </div>
-        <button className="primary" disabled={!text.trim()}>
+        <button className="primary" disabled={!text.trim() || busy}>
           <PaperPlaneTilt weight="fill" />
           {review ? 'Сохранить отзыв' : 'Отправить'}
         </button>
@@ -1640,6 +1973,8 @@ function Overlays() {
       return <Help />
     case 'filters':
       return <FilterForm />
+    case 'zoom':
+      return <Viewer {...data} />
     case 'detail':
     case 'task':
       return <Details x={data} task={name === 'task'} />
@@ -1656,7 +1991,11 @@ function Overlays() {
           <div className="form">
             <p>У каждой роли свой профиль. Все чаты и публикации останутся на месте.</p>
             {Object.entries(roles).map(([v, n]) => (
-              <button key={v} className="pick-role" onClick={() => (s.role === v ? close() : choose(v))}>
+              <button
+                key={v}
+                className="pick-role"
+                onClick={() => (s.role === v ? close() : choose(v))}
+              >
                 <Person user={s.people[v]} caption={n} rating={false} />
                 {s.role === v ? <Check weight="bold" /> : <CaretRight />}
               </button>
@@ -1696,7 +2035,7 @@ function Overlays() {
                 'Удалить',
                 () => {
                   send({ type: 'remove', id: data.id })
-                  close()
+                  go('posts')
                   toast('Публикация удалена')
                 },
               ]
@@ -1727,6 +2066,21 @@ function Overlays() {
   }
 }
 function App() {
+  const [light, setLight] = useState(() => {
+    try {
+      return localStorage.getItem('chloe.look') === 'light'
+    } catch {
+      return false
+    }
+  })
+  const toggleTheme = () => setLight((a) => !a)
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = light ? 'light' : 'dark'
+    document.querySelector('meta[name=theme-color]').content = light ? '#f7f5f4' : '#181314'
+    try {
+      localStorage.setItem('chloe.look', light ? 'light' : 'dark')
+    } catch {}
+  }, [light])
   const [s, setState] = useState(load),
     [route, setRoute] = useState(path),
     [modal, dialog] = useState(null)
@@ -1743,8 +2097,18 @@ function App() {
     clearTimeout(timer.current)
     timer.current = setTimeout(() => say(''), 2300)
   }
-  const close = () => dialog(null),
-    show = (name, data) => dialog({ name, data })
+  const close = () => dialog((old) => old?.back ?? null),
+    show = (name, data) =>
+      dialog((old) => ({
+        name,
+        data,
+        back:
+          ['zoom', 'person', 'task', 'detail', 'respond', 'delete'].includes(name) &&
+          old &&
+          old.name !== 'create'
+            ? old
+            : null,
+      }))
   const live = useRef(s)
   const send = (action) => {
     const next = reduce(live.current, action)
@@ -1759,7 +2123,7 @@ function App() {
     return next
   }
   const go = (to) => {
-    close()
+    dialog(null)
     setQ('')
     setRoute(to.split('/'))
     if (location.hash !== '#' + to) history.pushState(null, '', '#' + to)
@@ -1773,15 +2137,16 @@ function App() {
   useEffect(() => {
     const navigation = () => {
       setRoute(path())
-      close()
+      dialog(null)
       setQ('')
       window.scrollTo(0, 0)
     }
     const reload = (e) => {
+      if (e.key === 'chloe.look') setLight(e.newValue === 'light')
       if (e.key === key) {
         live.current = load()
         setState(live.current)
-        close()
+        dialog(null)
       }
     }
     window.addEventListener('hashchange', navigation)
@@ -1797,6 +2162,8 @@ function App() {
   return (
     <Context.Provider
       value={{
+        light,
+        toggleTheme,
         s,
         p,
         page,

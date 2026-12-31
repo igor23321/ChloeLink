@@ -1,6 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { init, reduce, available, filterItems, threadsFor, unread, swipe, activeProfile } from './model.mjs'
+import {
+  init,
+  reduce,
+  available,
+  filterItems,
+  threadsFor,
+  unread,
+  swipe,
+  activeProfile,
+} from './model.mjs'
 const act = (s, type, params = {}) => reduce(s, { type, ...params })
 const role = (s, r) => act(s, 'role', { role: r })
 const newItem = {
@@ -125,9 +134,9 @@ test('a company name is searchable even when not in the project title', () => {
 test('first visit opens a swipeable brief and switching roles offers work', () => {
   const s = init()
   assert.equal(s.role, 'design')
-  assert.equal(available(s)[0].cover, 'mascot.webp')
+  assert.equal(available(s)[0].cover, 'bloom.webp')
   assert.equal(available(role(s, 'client'))[0].cover, 'ticket.webp')
-  assert.equal(available(s).length, 9)
+  assert.equal(available(s).length, 10)
 })
 
 test('old saves keep conversations, posts and favorites when new briefs are added once', async () => {
@@ -144,12 +153,12 @@ test('old saves keep conversations, posts and favorites when new briefs are adde
   assert.deepEqual(fresh.people.design.stars, ['j0'])
   assert.deepEqual(fresh.people.design.skipped, ['j1'])
   assert.ok(fresh.items.find((x) => x.id === post))
-  assert.equal(available(fresh)[0].cover, 'mascot.webp')
-  assert.equal(fresh.items.length, 19)
+  assert.equal(available(fresh)[0].cover, 'bloom.webp')
+  assert.equal(fresh.items.length, 20)
   assert.deepEqual(restore(fresh), fresh)
   assert.equal(restore({ ...old, role: null }).role, 'design')
   const withdrawn = act(role(fresh, 'client'), 'remove', { id: post })
-  assert.equal(restore(withdrawn).items.length, 18)
+  assert.equal(restore(withdrawn).items.length, 19)
 })
 
 test('fast flicks work but vertical scrolling and short clicks do not take a job', () => {
@@ -183,4 +192,74 @@ test('restoring an older local demo does not replace a favorited work or re-open
   const restored = restore(s)
   assert.equal(restored.items.find((x) => x.id === 'w0').title, favorite.title)
   assert.ok(!restored.items.find((x) => x.id === 'j1'))
+})
+
+test('existing demos get the new brief once and keep their own history', async () => {
+  const { restore } = await import('./model.mjs')
+  const old = act(init(), 'skip', { id: 'j6' })
+  old.version = 2
+  old.items = old.items.filter((x) => x.id !== 'j9' && x.id !== 'j1')
+  const next = restore(old)
+  assert.equal(available(next)[0].id, 'j9')
+  assert.equal(available(next)[0].gallery.length, 2)
+  assert.equal(next.items.filter((x) => x.id === 'j9').length, 1)
+  assert.deepEqual(next.people.design.skipped, ['j6'])
+  assert.equal(
+    next.items.some((x) => x.id === 'j1'),
+    false,
+  )
+  assert.deepEqual(restore(next), next)
+})
+test('offer stores the proposed terms and a snapshot of a portfolio piece, without altering public terms', () => {
+  let s = act(init(), 'publish', { item: newItem })
+  const sampleId = s.items[0].id
+  const job = available(s)[0]
+  s = act(s, 'respond', { id: job.id, text: 'Сделаю', price: 56789, days: 12, attachmentId: sampleId })
+  const t = threadsFor(s)[0]
+  assert.equal(t.item.price, 56789)
+  assert.equal(t.item.days, 12)
+  assert.equal(s.items.find((x) => x.id === job.id).price, job.price)
+  assert.equal(t.messages[0].attachment.id, sampleId)
+  assert.equal(
+    act(s, 'remove', { id: sampleId }).threads[0].messages[0].attachment.title,
+    newItem.title,
+  )
+})
+test('invalid custom terms and unrelated attachments do not create an offer', () => {
+  const state = init(),
+    job = available(state)[0]
+  for (const o of [
+    { price: -1 },
+    { days: 366 },
+    { price: NaN },
+    { days: 1.5 },
+    { attachmentId: 'w0' },
+  ]) {
+    assert.equal(act(state, 'respond', { id: job.id, text: 'Тест', ...o }), state)
+  }
+})
+test('project acceptance and closing use the agreed amount on both sides', () => {
+  let s = act(role(init(), 'client'), 'publish', { item: newItem })
+  const jobId = s.items[0].id
+  s = act(role(s, 'design'), 'respond', { id: jobId, text: 'Готов', price: 40000, days: 9 })
+  const id = threadsFor(s)[0].id
+  s = act(role(s, 'client'), 'advance', { id })
+  s = act(s, 'advance', { id })
+  assert.equal(s.people.design.earnings, 96000)
+  assert.equal(s.people.client.earnings, 82000)
+  assert.equal(s.threads[0].item.days, 9)
+})
+test('a designer may attach a local example directly, but not a remote tracker', () => {
+  const s = init(),
+    job = available(s)[0]
+  const example = 'data:image/webp;base64,UkZJRg=='
+  const withImage = act(s, 'respond', { id: job.id, text: 'Вот мой пример.', image: example })
+  assert.equal(withImage.threads[0].messages[0].image, example)
+  assert.equal(act(s, 'respond', { id: job.id, text: 'Тест.', image: 'https://example.com/p.png' }), s)
+})
+test('additional gallery photos are available as files at every published path', async () => {
+  const { stat } = await import('node:fs/promises')
+  for (const pic of init().items.flatMap((item) => item.gallery || [])) {
+    assert.ok((await stat(new URL(pic, import.meta.url))).size > 1000)
+  }
 })
