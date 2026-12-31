@@ -490,7 +490,7 @@ function Facts({ x }) {
     </div>
   )
 }
-function SwipeCard({ x, undo, chooseNext }) {
+function SwipeCard({ x, undo, chooseNext, index, total }) {
   const { designer, show, modal, send } = useApp()
   const frame = useRef(null),
     start = useRef(null),
@@ -629,6 +629,8 @@ function SwipeCard({ x, undo, chooseNext }) {
       }}
       aria-label={x.title}
     >
+      <div className="folio-art">
+        <div className="folio-plate">
       <div className="visual">
         <Gallery
           x={x}
@@ -648,6 +650,12 @@ function SwipeCard({ x, undo, chooseNext }) {
           {designer ? 'Откликнуться' : 'Предложить'}
         </div>
       </div>
+        </div>
+        <div className="folio-caption">
+          <span>{x.cat}</span>
+          <span><b>{String(index).padStart(2, '0')}</b> / {String(total).padStart(2, '0')}</span>
+        </div>
+      </div>
       <div className="card-copy">
         <div className="by">
           <Owner x={x} />
@@ -656,6 +664,7 @@ function SwipeCard({ x, undo, chooseNext }) {
           </IconButton>
         </div>
         <div className="summary">
+          <span className="edition-kicker">{designer ? 'Открытый бриф' : 'Из портфолио'}</span>
           <button className="brief" onClick={details}>
             <h1>{x.title}</h1>
             <p>{x.body}</p>
@@ -690,8 +699,8 @@ function Upcoming({ items, onPick }) {
           Вся лента <ArrowUpRight weight="bold" />
         </button>
       </div>
-      <div className="row">
-        {items.slice(0, 5).map((x) => (
+      <div className={cx('row', items.length > 3 && 'queue-extended')}>
+        {items.slice(0, 8).map((x) => (
           <button
             key={x.id}
             onClick={() => {
@@ -734,7 +743,9 @@ function Discover() {
     : null
   useEffect(() => pick(null), [filters])
   return (
-    <div className="discovery">
+    <div className="discovery studio-edition">
+      <div className="edition-head">
+        <h2>Подборка <em>{s.role === 'design' ? 'заказов' : 'работ'}</em></h2>
       <div className="controls">
         <RoleTabs />
         <div className="deal-tools">
@@ -750,13 +761,25 @@ function Discover() {
           <FilterButton />
         </div>
       </div>
+      </div>
       {cur ? (
         <>
+          <div className="edition-spread">
+          {previews.length > 0 && <aside className="folio-index" aria-label="Другие карточки">
+            <span className="edition-kicker">На очереди</span>
+            {previews.slice(0, 3).map((item) => <button key={item.id} onClick={() => pick(item.id)}
+              title={item.title} aria-label={'Перейти к карточке «' + item.title + '»'}>
+              <img src={item.cover} alt="" draggable={false} />
+              <span>{String(pool.indexOf(item) + 1).padStart(2, '0')}</span>
+            </button>)}
+          </aside>}
           <div className="pile">
-            <SwipeCard x={cur} key={cur.id} undo={undo} chooseNext={() => pick(null)} />
+            <SwipeCard x={cur} key={cur.id} undo={undo} chooseNext={() => pick(null)}
+              index={pool.indexOf(cur) + 1} total={pool.length} />
             <div className="sr" aria-live="polite">
               {cur.title}, {cash(cur.price)}, {duration(cur.days)}
             </div>
+          </div>
           </div>
           <button className="how" onClick={() => show('help')}>
             <HandSwipeRight />{' '}
@@ -2068,9 +2091,9 @@ function Overlays() {
 function App() {
   const [light, setLight] = useState(() => {
     try {
-      return localStorage.getItem('chloe.look') === 'light'
+      return localStorage.getItem('chloe.look') !== 'dark'
     } catch {
-      return false
+      return true
     }
   })
   const toggleTheme = () => setLight((a) => !a)
