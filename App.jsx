@@ -21,6 +21,9 @@ import {
   ArrowUpRight,
   Question,
   ArrowLeft,
+  ArrowUp,
+  ArrowDown,
+  ArrowRight,
   X,
   Star,
   Clock,
@@ -48,7 +51,8 @@ import {
   filterItems,
   threadsFor,
   unread,
-  swipe,
+  deckWindow,
+  deckGesture,
   activeProfile,
   linked,
   key,
@@ -194,7 +198,7 @@ function Navigation() {
 function RoleTabs() {
   const { s, choose, page } = useApp()
   return (
-    <div className="role-tabs" role="group" aria-label="Что показывать">
+    <div className="role-tabs" data-role={s.role} role="group" aria-label="Что показывать">
       {[
         ['design', 'Заказы'],
         ['client', 'Портфолио'],
@@ -352,26 +356,6 @@ function FilterButton() {
     </IconButton>
   )
 }
-function cardCaption(x) {
-  return x.kind === 'job' ? x.company || 'Заказчик' : 'Дизайнер'
-}
-function Owner({ x }) {
-  const { s, show } = useApp(),
-    user = s.people[x.owner]
-  return (
-    <button className="owner" onClick={() => show('person', x.owner)}>
-      <Face user={user} size={44} />
-      <span>
-        <b>{user.name}</b>
-        <small>{cardCaption(x)}</small>
-      </span>
-      <strong>
-        <Star size={15} weight="fill" />
-        {user.rating.toFixed(1).replace('.', ',')}
-      </strong>
-    </button>
-  )
-}
 function Gallery({ x, onOpen, showSave = true, detail = false, first = 0, remember }) {
   const images = [x.cover, ...(x.gallery || [])]
   const [index, setIndex] = useState(Math.min(first, images.length - 1))
@@ -466,76 +450,265 @@ function Viewer({ item: x, first }) {
     </Modal>
   )
 }
-function Facts({ x }) {
-  const job = x.kind === 'job'
+const motionOff = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// A single surface for the active card, its neighbours and the card underneath a swipe.
+// Key by publication rather than slot to let the same artwork glide into focus.
+function ProjectFace({ item, active, onOpen, onZoom, slide, select }) {
+  const images = [item.cover, ...(item.gallery || [])]
+  const at = active ? Math.min(slide, images.length - 1) : 0
+  const portrait = ['viso-portrait.webp', 'viso-product.webp', 'airwave.webp'].includes(images[at])
   return (
-    <div className={cx('facts', x.price >= 1000000 && 'large-amount')}>
-      <div>
-        <Wallet />
-        <span>
-          <small>{job ? 'Бюджет' : 'Стоимость'}</small>
-          <b>
-            {job ? '' : 'от '}
-            {cash(x.price)}
-          </b>
-        </span>
-      </div>
-      <div>
-        <Clock />
-        <span>
-          <small>{job ? 'Срок' : 'Срок работы'}</small>
-          <b>{duration(x.days)}</b>
-        </span>
-      </div>
+    <div
+      className={cx('project-art', portrait && 'is-tall', images[at] === 'airwave.webp' && 'album-art')}
+    >
+      {images.map(
+        (url, i) =>
+          (active || i === 0) && (
+            <img
+              key={url}
+              draggable={false}
+              src={url}
+              fetchPriority={active && at === i ? 'high' : 'auto'}
+              className={cx('cover', at === i && 'is-shown')}
+              alt=""
+            />
+          ),
+      )}
+      {active && (
+        <>
+          <button
+            type="button"
+            className="inspect-cover"
+            aria-label={'Открыть ' + item.title}
+            onClick={onOpen}
+          />
+          {images.length > 1 && (
+            <>
+              <div className="reel" role="group" aria-label="Фото проекта">
+                {images.map((url, i) => (
+                  <button
+                    type="button"
+                    key={url}
+                    className="reel-part"
+                    aria-label={'Фото ' + (i + 1)}
+                    aria-pressed={i === at}
+                    onClick={() => select(i)}
+                  >
+                    <span />
+                  </button>
+                ))}
+              </div>
+              {[-1, 1].map((n) => (
+                <button
+                  type="button"
+                  key={n}
+                  className={cx('reel-side', n === 1 ? 'forward' : 'backward')}
+                  onClick={() => select((at + n + images.length) % images.length)}
+                  aria-label={n === 1 ? 'Следующее фото' : 'Предыдущее фото'}
+                >
+                  {n === 1 ? <CaretRight weight="bold" /> : <CaretLeft weight="bold" />}
+                </button>
+              ))}
+            </>
+          )}
+          <div className={cx('project-tools', images.length > 1 && 'has-reel')}>
+            <span>{item.cat}</span>
+            <IconButton title="На весь экран" className="zoom-project" onClick={onZoom}>
+              <ArrowsOutSimple weight="bold" />
+            </IconButton>
+          </div>
+        </>
+      )}
     </div>
   )
 }
-function SwipeCard({ x, undo, chooseNext, index, total }) {
-  const { designer, show, modal, send } = useApp()
-  const frame = useRef(null),
-    start = useRef(null),
-    noClick = useRef(false),
-    busy = useRef(false),
-    timer = useRef(null)
-  const response = designer ? 'Откликнуться' : 'Предложить проект'
-  const gallerySlide = useRef(0)
-  const details = () => show('detail', { ...x, first: gallerySlide.current })
+
+function ProjectTerms({ x }) {
+  return (
+    <>
+      <span>
+        <Wallet weight="regular" />
+        <span className="sr">{x.kind === 'work' ? 'Стоимость' : 'Бюджет'}</span>
+        {x.kind === 'work' ? 'от ' : ''}
+        {cash(x.price)}
+      </span>
+      <span>
+        <Clock />
+        <span className="sr">Срок</span>
+        {duration(x.days)}
+      </span>
+    </>
+  )
+}
+
+function DeckCard({ x, slot, focusCard, run, visit, events, returning }) {
+  const { s, show, designer } = useApp()
+  const user = s.people[x.owner]
+  const active = slot === 'front'
+  const [slide, select] = useState(0)
+  useEffect(() => {
+    if (!active) select(0)
+  }, [active])
+  const open = () => show('detail', { ...x, first: slide })
+  const reply = designer ? 'Откликнуться' : 'Предложить проект'
+  return (
+    <article className={cx('stack-slot', slot, returning && 'returning')} aria-label={x.title}>
+      <div className="fly" data-slide={slide} ref={active ? focusCard : null} {...(active ? events : {})}>
+        <div className="art-card">
+          <ProjectFace
+            item={x}
+            active={active}
+            onOpen={open}
+            slide={slide}
+            select={select}
+            onZoom={() => show('zoom', { item: x, first: slide })}
+          />
+          {active ? (
+            <>
+              <div className="signal pass" aria-hidden="true">
+                <X weight="bold" />
+                Пропустить
+              </div>
+              <div className="signal respond" aria-hidden="true">
+                <PaperPlaneTilt weight="fill" />
+                {designer ? 'Откликнуться' : 'Предложить'}
+              </div>
+              <div className="signal expand" aria-hidden="true">
+                <ArrowUp weight="bold" />
+                {designer ? 'Бриф' : 'О работе'}
+              </div>
+              <div className="project-foot">
+                <button type="button" className="project-person" onClick={() => show('person', x.owner)}>
+                  <Face user={user} size={32} />
+                  <b>{user.name}</b>
+                  <span>
+                    <Star weight="fill" />
+                    {user.rating.toFixed(1).replace('.', ',')}
+                  </span>
+                </button>
+                <h1>
+                  <button type="button" onClick={open} className="project-name">
+                    {x.title}
+                  </button>
+                </h1>
+                <div className={cx('project-terms', x.price >= 1000000 && 'big-price')}>
+                  <ProjectTerms x={x} />
+                  <button
+                    onClick={open}
+                    className="project-more"
+                    aria-label={designer ? 'Весь бриф' : 'О работе'}
+                  >
+                    <span>{designer ? 'Бриф' : 'О работе'}</span>
+                    <ArrowUpRight weight="bold" />
+                  </button>
+                </div>
+                <div className="choices">
+                  <IconButton
+                    title="Пропустить"
+                    className="pass-button"
+                    onClick={() => run('skip')}
+                    aria-keyshortcuts="ArrowLeft"
+                  >
+                    <X weight="bold" />
+                  </IconButton>
+                  <button
+                    className="message-button"
+                    onClick={() => run('respond')}
+                    aria-keyshortcuts="ArrowRight"
+                  >
+                    {reply}
+                    <PaperPlaneTilt weight="fill" />
+                  </button>
+                  <Save x={x} />
+                </div>
+              </div>
+            </>
+          ) : (
+            <button
+              className="neighbour"
+              aria-label={'Показать карточку «' + x.title + '»'}
+              onClick={() => visit(x.id)}
+            >
+              <span className="neighbour-copy">
+                <b>{x.title}</b>
+                <span className="neighbour-terms">
+                  <ProjectTerms x={x} />
+                </span>
+              </span>
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
+  )
+}
+
+function ProjectDeck({ previous, current, next, undo, pick, restored }) {
+  const { modal, show, send, designer } = useApp()
+  const track = useRef(null)
+  const focusCard = useRef(null)
+  const start = useRef(null)
+  const noClick = useRef(false)
+  const leaving = useRef(null)
+  const wheel = useRef({ sum: 0, last: 0, turn: -Infinity })
   const clear = () => {
-    if (!frame.current) return
-    const node = frame.current
-    node.classList.remove('dragging', 'exiting')
-    for (const k of ['--dx', '--dy', '--angle', '--plus', '--minus']) node.style.removeProperty(k)
+    const trackEl = track.current
+    if (!trackEl) return
+    trackEl.classList.remove('dragging', 'committing')
+    for (const k of ['--dx', '--dy', '--angle', '--plus', '--minus', '--lifted', '--reveal'])
+      trackEl.style.removeProperty(k)
   }
-  const paint = (dx, dy, progress) => {
-    const style = frame.current.style
-    style.setProperty('--dx', dx + 'px')
-    style.setProperty('--dy', dy + 'px')
-    style.setProperty('--angle', Math.max(-15, Math.min(15, dx * 0.045)) + 'deg')
-    style.setProperty('--plus', Math.max(0, Math.min(1, progress)))
-    style.setProperty('--minus', Math.max(0, Math.min(1, -progress)))
-  }
-  const run = (type) => {
-    if (busy.current || modal) return
+  useLayoutEffect(() => {
     start.current = null
-    if (type === 'skip') {
-      const node = frame.current
-      busy.current = true
-      node.classList.remove('dragging')
-      node.classList.add('exiting')
-      paint(-Math.max(innerWidth + 180, 520), 28, -1)
-      timer.current = setTimeout(
-        () => {
-          send({ type: 'skip', id: x.id })
-          chooseNext()
-        },
-        matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 235,
-      )
-    } else {
+    noClick.current = false
+    clear()
+    return () => {
+      leaving.current?.cancel()
+      leaving.current = null
+    }
+  }, [current.id])
+  const visit = (id) => {
+    if (!modal && !start.current && !leaving.current) pick(id)
+  }
+  const run = (action) => {
+    if (leaving.current || modal) return
+    start.current = null
+    if (action === 'detail') {
       clear()
-      show('respond', x)
+      show('detail', { ...current, first: Number(focusCard.current?.dataset.slide || 0) })
+      return
+    }
+    if (action === 'respond') {
+      clear()
+      show('respond', current)
+      return
+    }
+    const finish = () => {
+      send({ type: 'skip', id: current.id })
+      pick(next?.id ?? null)
+    }
+    const card = focusCard.current
+    if (!card || motionOff() || !card.animate) {
+      finish()
+      return
+    }
+    const from = getComputedStyle(card).transform
+    track.current.classList.remove('dragging')
+    track.current.classList.add('committing')
+    const distance = Math.max(innerWidth * 0.52 + card.offsetWidth * 0.82, card.offsetWidth * 1.35)
+    const anim = card.animate(
+      [
+        { transform: from, opacity: 1 },
+        { transform: 'translate3d(-' + distance + 'px,32px,0) rotate(-17deg)', opacity: 0 },
+      ],
+      { duration: 285, easing: 'cubic-bezier(.36,.02,.47,1)', fill: 'forwards' },
+    )
+    leaving.current = anim
+    anim.onfinish = () => {
+      if (leaving.current === anim) finish()
     }
   }
-  useEffect(() => () => clearTimeout(timer.current), [])
   useEffect(() => {
     function arrows(e) {
       if (
@@ -545,8 +718,9 @@ function SwipeCard({ x, undo, chooseNext, index, total }) {
         e.altKey ||
         e.ctrlKey ||
         e.repeat ||
-        busy.current ||
-        start.current
+        leaving.current ||
+        start.current ||
+        e.target.closest('input,textarea,select,[contenteditable=true]')
       )
         return
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
@@ -555,18 +729,47 @@ function SwipeCard({ x, undo, chooseNext, index, total }) {
       } else if (e.key === 'ArrowUp' && undo) {
         e.preventDefault()
         undo()
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        run('detail')
       }
     }
     window.addEventListener('keydown', arrows)
     return () => window.removeEventListener('keydown', arrows)
   })
+  // A wheel gesture only browses, it cannot decline an order or send a message.
+  const roll = (e) => {
+    if (
+      !next ||
+      e.ctrlKey ||
+      e.metaKey ||
+      modal ||
+      start.current ||
+      leaving.current ||
+      !matchMedia('(min-width:761px)').matches ||
+      document.documentElement.scrollHeight > innerHeight + 2
+    )
+      return
+    const a = wheel.current
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+    const gap = e.timeStamp - a.last
+    a.last = e.timeStamp
+    if (gap > 150) a.sum = 0
+    if (e.timeStamp - a.turn < 410 || (gap < 95 && a.sum === null)) return
+    a.sum += delta * (e.deltaMode === 0 ? 1 : 24)
+    if (Math.abs(a.sum) < 42) return
+    visit(a.sum > 0 ? next.id : (previous || next).id)
+    a.turn = e.timeStamp
+    a.sum = null
+  }
   const down = (e) => {
     noClick.current = false
     if (
-      busy.current ||
       e.button !== 0 ||
       !e.isPrimary ||
-      e.target.closest('.icon,.decide,.owner,.photonav,.read-brief')
+      leaving.current ||
+      modal ||
+      e.target.closest('.choices,.project-tools,.project-more,.reel,.project-person')
     )
       return
     start.current = {
@@ -574,8 +777,9 @@ function SwipeCard({ x, undo, chooseNext, index, total }) {
       y: e.clientY,
       t: e.timeStamp,
       pid: e.pointerId,
-      width: frame.current.offsetWidth,
+      w: focusCard.current.offsetWidth,
       tracking: false,
+      reduced: motionOff(),
     }
   }
   const move = (e) => {
@@ -584,210 +788,149 @@ function SwipeCard({ x, undo, chooseNext, index, total }) {
     const dx = e.clientX - a.x,
       dy = e.clientY - a.y
     if (!a.tracking) {
-      if (Math.abs(dy) > 9 && Math.abs(dy) > Math.abs(dx)) {
-        start.current = null
-        noClick.current = true
-        return
-      }
-      if (Math.abs(dx) < 6) return
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 7) return
       a.tracking = true
       noClick.current = true
-      frame.current.setPointerCapture(e.pointerId)
-      frame.current.classList.add('dragging')
+      focusCard.current.setPointerCapture(e.pointerId)
+      track.current.classList.add('dragging')
     }
-    paint(dx, Math.min(54, Math.max(-54, dy * 0.16)), dx / Math.min(90, a.width * 0.2))
+    const vertical = Math.abs(dy) > Math.abs(dx) * 1.25
+    const d = Math.min(90, a.w * 0.2)
+    const progress = vertical ? 0 : Math.min(1, Math.max(-1, dx / d))
+    const y = vertical ? Math.max(-72, Math.min(20, dy * 0.54)) : Math.max(-42, Math.min(42, dy * 0.17))
+    const x = vertical ? dx * 0.12 : dx
+    const style = track.current.style
+    const n = a.reduced
+    style.setProperty('--dx', (n ? 0 : x) + 'px')
+    style.setProperty('--dy', (n ? 0 : y) + 'px')
+    style.setProperty('--angle', (n ? 0 : Math.max(-13, Math.min(13, (x / a.w) * 16))) + 'deg')
+    style.setProperty('--minus', Math.max(0, -progress))
+    style.setProperty('--plus', Math.max(0, progress))
+    style.setProperty('--lifted', vertical ? Math.max(0, Math.min(1, -dy / d)) : 0)
+    style.setProperty('--reveal', n ? 0 : Math.min(1, (Math.abs(x) / a.w) * 2))
   }
   const up = (e, cancel = false) => {
     const a = start.current
     if (!a || e.pointerId !== a.pid) return
     start.current = null
     if (!a.tracking) return
-    const dir = cancel ? null : swipe(e.clientX - a.x, e.clientY - a.y, a.width, e.timeStamp - a.t)
+    const dir = cancel ? null : deckGesture(e.clientX - a.x, e.clientY - a.y, a.w, e.timeStamp - a.t)
     if (dir) run(dir)
     else clear()
   }
+  const events = {
+    onPointerDown: down,
+    onPointerMove: move,
+    onPointerUp: (e) => up(e),
+    onPointerCancel: (e) => up(e, true),
+    onLostPointerCapture: (e) => {
+      if (e.target === focusCard.current) up(e, true)
+    },
+    onPointerLeave: () => {
+      if (!start.current?.tracking) start.current = null
+    },
+    onClickCapture: (e) => {
+      if ((noClick.current && e.detail) || leaving.current) {
+        e.preventDefault()
+        e.stopPropagation()
+        noClick.current = false
+      }
+    },
+  }
   return (
-    <article
-      ref={frame}
-      className="swipe-card"
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={(e) => up(e)}
-      onPointerCancel={(e) => up(e, true)}
-      onLostPointerCapture={(e) => {
-        if (e.target === frame.current) up(e, true)
-      }}
-      onPointerLeave={() => {
-        if (!start.current?.tracking) start.current = null
-      }}
-      onClickCapture={(e) => {
-        if (noClick.current && e.detail) {
-          e.preventDefault()
-          e.stopPropagation()
-          noClick.current = false
-        }
-      }}
-      aria-label={x.title}
-    >
-      <div className="folio-art">
-        <div className="folio-plate">
-      <div className="visual">
-        <Gallery
-          x={x}
-          remember={(i) => {
-            gallerySlide.current = i
-          }}
-          onOpen={(first, zoom) =>
-            zoom ? show('zoom', { item: x, first }) : show('detail', { ...x, first })
-          }
-        />
-        <div className="intent pass" aria-hidden="true">
-          <X weight="bold" />
+    <div ref={track} className="deck" onWheel={roll}>
+      {[
+        [previous, 'before'],
+        [current, 'front'],
+        [next, 'after'],
+      ].map(
+        ([x, slot]) =>
+          x && (
+            <DeckCard
+              x={x}
+              slot={slot}
+              key={x.id}
+              returning={restored === x.id}
+              focusCard={focusCard}
+              run={run}
+              visit={visit}
+              events={events}
+            />
+          ),
+      )}
+      <span role="status" className="sr">
+        {current.title}, {cash(current.price)}, {duration(current.days)}
+      </span>
+      <button className="deck-help" aria-label="Как листать карточки" onClick={() => show('help')}>
+        <span>
+          <kbd>
+            <ArrowLeft weight="bold" />
+          </kbd>
           Пропустить
-        </div>
-        <div className="intent accept" aria-hidden="true">
-          <PaperPlaneTilt weight="fill" />
-          {designer ? 'Откликнуться' : 'Предложить'}
-        </div>
-      </div>
-        </div>
-        <div className="folio-caption">
-          <span>{x.cat}</span>
-          <span><b>{String(index).padStart(2, '0')}</b> / {String(total).padStart(2, '0')}</span>
-        </div>
-      </div>
-      <div className="card-copy">
-        <div className="by">
-          <Owner x={x} />
-          <IconButton title="Подробнее" className="more" onClick={details}>
-            <ArrowUpRight weight="bold" />
-          </IconButton>
-        </div>
-        <div className="summary">
-          <span className="edition-kicker">{designer ? 'Открытый бриф' : 'Из портфолио'}</span>
-          <button className="brief" onClick={details}>
-            <h1>{x.title}</h1>
-            <p>{x.body}</p>
-          </button>
-          <button className="read-brief" onClick={details}>
-            {designer ? 'Весь бриф' : 'О работе'} <CaretRight weight="bold" />
-          </button>
-        </div>
-        <Facts x={x} />
-        <div className="decide">
-          <button className="skip" onClick={() => run('skip')} aria-keyshortcuts="ArrowLeft">
-            <X weight="bold" />
-            <span>Пропустить</span>
-          </button>
-          <button className="primary" onClick={() => run('respond')} aria-keyshortcuts="ArrowRight">
-            {response}
-            <PaperPlaneTilt weight="fill" />
-          </button>
-        </div>
-      </div>
-    </article>
+        </span>
+        <span>
+          <kbd>
+            <ArrowDown weight="bold" />
+          </kbd>
+          {designer ? 'Бриф' : 'О работе'}
+        </span>
+        <span>
+          <kbd>
+            <ArrowRight weight="bold" />
+          </kbd>
+          {designer ? 'Откликнуться' : 'Предложить проект'}
+        </span>
+      </button>
+    </div>
   )
 }
-function Upcoming({ items, onPick }) {
-  const { designer, go } = useApp()
-  if (!items.length) return null
-  return (
-    <section className="upcoming">
-      <div className="queue-title">
-        <h2>Дальше в подборке</h2>
-        <button onClick={() => go('feed')}>
-          Вся лента <ArrowUpRight weight="bold" />
-        </button>
-      </div>
-      <div className={cx('row', items.length > 3 && 'queue-extended')}>
-        {items.slice(0, 8).map((x) => (
-          <button
-            key={x.id}
-            onClick={() => {
-              onPick(x.id)
-              window.scrollTo(0, 0)
-            }}
-            aria-label={'Показать карточку «' + x.title + '»'}
-          >
-            <div className="row-img">
-              <img draggable={false} src={x.cover} className="cover" alt="" />
-              <span>
-                {designer ? '' : 'от '}
-                {cash(x.price)}
-              </span>
-            </div>
-            <b>{x.title}</b>
-          </button>
-        ))}
-      </div>
-    </section>
-  )
-}
+
 function Discover() {
-  const { s, p, send, go, filters, setFilters, show } = useApp()
-  const [picked, pick] = useState(null)
+  const { s, p, send, go, filters, setFilters } = useApp()
+  const [picked, setPicked] = useState(null)
+  const [restored, setRestored] = useState(null)
+  const pick = (id) => {
+    setRestored(null)
+    setPicked(id)
+  }
   const pool = filterItems(
     s.items.filter((x) => x.kind === need(s.role) && !linked(s, x.id)),
     filters,
     s.people,
   )
   const remaining = pool.filter((x) => !p.skipped.includes(x.id))
-  const cur = remaining.find((x) => x.id === picked) || remaining[0]
-  const previews = remaining.filter((x) => x !== cur)
+  const cards = deckWindow(remaining, picked)
   const lastSkip = [...p.skipped].reverse().find((id) => pool.some((x) => x.id === id))
   const undo = lastSkip
     ? () => {
         send({ type: 'undo', id: lastSkip })
-        pick(lastSkip)
+        setPicked(lastSkip)
+        if (cards.current) setRestored(lastSkip)
       }
     : null
   useEffect(() => pick(null), [filters])
   return (
-    <div className="discovery studio-edition">
-      <div className="edition-head">
-        <h2>Подборка <em>{s.role === 'design' ? 'заказов' : 'работ'}</em></h2>
-      <div className="controls">
-        <RoleTabs />
-        <div className="deal-tools">
-          <IconButton
-            title="Вернуть карточку"
-            className="undo"
-            disabled={!undo}
-            onClick={undo}
-            aria-keyshortcuts="ArrowUp"
-          >
-            <ArrowCounterClockwise weight="bold" />
-          </IconButton>
-          <FilterButton />
+    <div className="discovery">
+      {cards.current && (
+        <div className="studio-light" aria-hidden="true">
+          <img key={cards.current.id} src={cards.current.cover} alt="" draggable={false} />
         </div>
+      )}
+      <div className="deck-controls">
+        <IconButton
+          title="Вернуть карточку"
+          className="undo"
+          disabled={!undo}
+          onClick={undo}
+          aria-keyshortcuts="ArrowUp"
+        >
+          <ArrowCounterClockwise weight="bold" />
+        </IconButton>
+        <RoleTabs />
+        <FilterButton />
       </div>
-      </div>
-      {cur ? (
-        <>
-          <div className="edition-spread">
-          {previews.length > 0 && <aside className="folio-index" aria-label="Другие карточки">
-            <span className="edition-kicker">На очереди</span>
-            {previews.slice(0, 3).map((item) => <button key={item.id} onClick={() => pick(item.id)}
-              title={item.title} aria-label={'Перейти к карточке «' + item.title + '»'}>
-              <img src={item.cover} alt="" draggable={false} />
-              <span>{String(pool.indexOf(item) + 1).padStart(2, '0')}</span>
-            </button>)}
-          </aside>}
-          <div className="pile">
-            <SwipeCard x={cur} key={cur.id} undo={undo} chooseNext={() => pick(null)}
-              index={pool.indexOf(cur) + 1} total={pool.length} />
-            <div className="sr" aria-live="polite">
-              {cur.title}, {cash(cur.price)}, {duration(cur.days)}
-            </div>
-          </div>
-          </div>
-          <button className="how" onClick={() => show('help')}>
-            <HandSwipeRight />{' '}
-            <span className="on-desktop">Листай карточки мышью или стрелками на клавиатуре</span>
-            <span className="on-mobile">Смахни карточку влево или вправо</span>
-          </button>
-          <Upcoming items={previews} onPick={pick} />
-        </>
+      {cards.current ? (
+        <ProjectDeck {...cards} key={s.role} restored={restored} undo={undo} pick={pick} />
       ) : pool.length ? (
         <Blank
           title="Подборка закончилась"
@@ -831,7 +974,12 @@ function Tile({ x, own }) {
     <article className="tile">
       <button className="open-tile" onClick={() => show('detail', x)} aria-label={'Открыть ' + x.title}>
         <div className="thumb">
-          <img className="cover" loading="lazy" src={x.cover} alt="" />
+          <img
+            className={cx('cover', x.cover === 'viso-portrait.webp' && 'focus-high')}
+            loading="lazy"
+            src={x.cover}
+            alt=""
+          />
           <span className="chip">{x.cat}</span>
         </div>
         <div className="tile-copy">
@@ -1026,7 +1174,9 @@ function Inbox() {
                 </div>
                 <div className="thread-meta">
                   <time>{time(m.at)}</time>
-                  <span className={'status ' + t.status}>{stages[t.status]}</span>
+                  <span key={t.status} className={'status ' + t.status}>
+                    {stages[t.status]}
+                  </span>
                 </div>
               </button>
             )
@@ -1244,10 +1394,7 @@ function Profile() {
               />
             </MenuRow>
             <MenuRow label="Светлая тема" icon={light ? Sun : Moon} click={toggleTheme}>
-              <i
-                className={cx('toggle', light && 'yes')}
-                aria-label={light ? 'Включена' : 'Выключена'}
-              />
+              <i className={cx('toggle', light && 'yes')} aria-label={light ? 'Включена' : 'Выключена'} />
             </MenuRow>
             <MenuRow label="Поделиться приложением" icon={Link} click={() => show('share')} />
             <MenuRow label="Как это работает" icon={Question} click={() => show('help')} />
@@ -1264,6 +1411,22 @@ function Profile() {
 function Modal({ children, title, wide = false }) {
   const { close } = useApp(),
     ref = useRef()
+  function dismiss() {
+    const el = ref.current
+    if (!el || motionOff() || !el.getAnimations) return close()
+    if (el.classList.contains('departing')) return
+    el.classList.add('departing')
+    const exit = el.getAnimations().find((a) => a.animationName?.startsWith('close-'))
+    if (!exit) return close()
+    exit.finished.then(
+      () => {
+        if (el === ref.current) close()
+      },
+      () => {
+        if (el === ref.current) close()
+      },
+    )
+  }
   useLayoutEffect(() => {
     const el = ref.current
     el.showModal()
@@ -1281,16 +1444,16 @@ function Modal({ children, title, wide = false }) {
       className={cx('modal', wide && 'wide')}
       onCancel={(e) => {
         e.preventDefault()
-        close()
+        dismiss()
       }}
       onClick={(e) => {
-        if (e.target === ref.current) close()
+        if (e.target === ref.current) dismiss()
       }}
     >
       <section className="sheet">
         <div className="sheet-top">
           <h2>{title}</h2>
-          <IconButton title="Закрыть" onClick={close}>
+          <IconButton title="Закрыть" onClick={dismiss}>
             <X weight="bold" />
           </IconButton>
         </div>
@@ -1401,15 +1564,16 @@ function Help() {
         <div>
           <HandSwipeRight weight="duotone" />
           <p>
-            <b>Решай свайпом</b>Влево, чтобы пропустить. Вправо, чтобы написать. На компьютере работают
-            и стрелки клавиатуры.
+            <b>Решай свайпом</b>Влево, чтобы пропустить. Вправо, чтобы написать. На компьютере работают и
+            стрелки клавиатуры. Смахни вверх, чтобы открыть подробности. Колесо мыши листает подборку без
+            пропусков.
           </p>
         </div>
         <div>
           <Plus weight="bold" />
           <p>
-            <b>Размести своё</b>Добавь работу или опиши заказ через плюс. Карточка появится в ленте
-            другой роли.
+            <b>Размести своё</b>Добавь работу или опиши заказ через плюс. Карточка появится в ленте другой
+            роли.
           </p>
         </div>
         <div>
@@ -1612,11 +1776,7 @@ function Edit({ profile, item }) {
       })
       go('posts')
       toast(
-        item
-          ? 'Изменения сохранены'
-          : designer
-            ? 'Работа в ленте заказчика'
-            : 'Заказ в ленте дизайнера',
+        item ? 'Изменения сохранены' : designer ? 'Работа в ленте заказчика' : 'Заказ в ленте дизайнера',
       )
     }
   }
@@ -1671,9 +1831,7 @@ function Edit({ profile, item }) {
                   aria-label={'Убрать фото ' + (i + 1)}
                   disabled={busy}
                   key={url}
-                  onClick={() =>
-                    set((prev) => ({ ...prev, gallery: gallery.filter((_, k) => k !== i) }))
-                  }
+                  onClick={() => set((prev) => ({ ...prev, gallery: gallery.filter((_, k) => k !== i) }))}
                 >
                   <img alt="" src={url} />
                   <X weight="bold" />
@@ -1713,9 +1871,7 @@ function Edit({ profile, item }) {
               {designer ? 'О проекте' : 'Описание заказа'}
               <textarea
                 placeholder={
-                  designer
-                    ? 'Над чем ты работал и что получилось?'
-                    : 'Опиши задачу и ожидаемый результат'
+                  designer ? 'Над чем ты работал и что получилось?' : 'Опиши задачу и ожидаемый результат'
                 }
                 rows="3"
                 maxLength="1400"
@@ -2014,11 +2170,7 @@ function Overlays() {
           <div className="form">
             <p>У каждой роли свой профиль. Все чаты и публикации останутся на месте.</p>
             {Object.entries(roles).map(([v, n]) => (
-              <button
-                key={v}
-                className="pick-role"
-                onClick={() => (s.role === v ? close() : choose(v))}
-              >
+              <button key={v} className="pick-role" onClick={() => (s.role === v ? close() : choose(v))}>
                 <Person user={s.people[v]} caption={n} rating={false} />
                 {s.role === v ? <Check weight="bold" /> : <CaretRight />}
               </button>
@@ -2091,9 +2243,9 @@ function Overlays() {
 function App() {
   const [light, setLight] = useState(() => {
     try {
-      return localStorage.getItem('chloe.look') !== 'dark'
+      return localStorage.getItem('chloe.look') === 'light'
     } catch {
-      return true
+      return false
     }
   })
   const toggleTheme = () => setLight((a) => !a)
@@ -2204,9 +2356,9 @@ function App() {
         setQ,
       }}
     >
-      <div className={cx('shell', page === 'thread' && 'messaging')}>
+      <div className={cx('shell', page === 'thread' && 'messaging', page === 'discover' && 'selecting')}>
         <Navigation />
-        <main className={cx('body', 'page-' + page)} key={page + s.role}>
+        <main className={cx('body', 'page-' + page)} key={page === 'discover' ? page : page + s.role}>
           {page === 'discover' ? (
             <Discover />
           ) : page === 'profile' ? (

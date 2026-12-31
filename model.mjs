@@ -13,8 +13,7 @@ export const key = 'chloe-link.demo.1'
 export const other = (r) => (r === 'design' ? 'client' : 'design')
 export const activeProfile = (s) => s.people[s.role]
 export const need = (r) => (r === 'design' ? 'job' : 'work')
-export const time = (t) =>
-  new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+export const time = (t) => new Date(t).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
 export const cash = (n) => Number(n).toLocaleString('ru-RU') + ' ₽'
 export const plural = (n, one, two, many) =>
   n % 100 >= 11 && n % 100 <= 14 ? many : n % 10 === 1 ? one : n % 10 > 1 && n % 10 < 5 ? two : many
@@ -25,6 +24,19 @@ export const partner = (s, t) => s.people[Object.values(t.parties).find((x) => x
 export const linked = (s, id) => threadsFor(s).find((t) => t.item.id === id)
 export const activeItems = (s) => s.items.filter((x) => x.kind === need(s.role) && !linked(s, x.id))
 export const available = (s) => activeItems(s).filter((x) => !activeProfile(s).skipped.includes(x.id))
+// Browsing never mutates the skip history. A two-card deck only needs one neighbour.
+export function deckWindow(items, selected) {
+  const i = Math.max(
+    0,
+    items.findIndex((x) => x.id === selected),
+  )
+  const n = items.length
+  return {
+    previous: n > 2 ? items[(i + n - 1) % n] : null,
+    current: items[i] ?? null,
+    next: n > 1 ? items[(i + 1) % n] : null,
+  }
+}
 export const swipe = (dx, dy, w, elapsed = Infinity) =>
   (Math.abs(dx) < Math.min(90, w * 0.2) &&
     (Math.abs(dx) < 38 || Math.abs(dx) / Math.max(1, elapsed) < 0.54)) ||
@@ -33,6 +45,10 @@ export const swipe = (dx, dy, w, elapsed = Infinity) =>
     : dx < 0
       ? 'skip'
       : 'respond'
+export function deckGesture(dx, dy, width, time) {
+  if (dy < 0 && swipe(dy, dx, width, time) === 'skip') return 'detail'
+  return swipe(dx, dy, width, time)
+}
 export function filterItems(items, f = {}, people = {}) {
   const q = f.q?.trim().toLowerCase().replaceAll('ё', 'е')
   const found = items.filter(
@@ -59,6 +75,7 @@ export const jobCovers = [
   'limbo.webp',
   'pace.webp',
   ...Array.from({ length: 6 }, (_, i) => 'work' + (i + 1) + '.webp'),
+  'viso-portrait.webp',
 ]
 export const workCovers = [
   'ticket.webp',
@@ -70,6 +87,7 @@ export const workCovers = [
   'brand-3.webp',
   'art-4.webp',
   'brand-4.webp',
+  'airwave.webp',
 ]
 const jobSamples = [
   [
@@ -186,6 +204,18 @@ const jobSamples = [
     'Айдентика для Grid Studio',
     'Открываем дизайн-студию. В проект входят логотип, визитки, бланки и короткое руководство для команды.',
   ],
+  [
+    'j10',
+    'p10',
+    'VISO',
+    'Графика',
+    48000,
+    10,
+    4,
+    'Постеры для бренда очков VISO',
+    'Нужны три постера для запуска летней коллекции. Съёмка готова, ищем дизайнера для работы с типографикой и композицией.',
+    'Один постер пойдёт в витрину, два других в соцсети. На первом плане должны остаться очки. Пришлём фотографии, логотип и тексты. Ждём макет А1 для печати и адаптации 4:5 и 9:16. Прикрепите пример работы с модной съёмкой.',
+  ],
 ]
 const workSamples = [
   [
@@ -270,6 +300,16 @@ const workSamples = [
     'Фирменный стиль Trail',
     'Создал знак для клуба походов. Перенёс его на сумки, нашивки и другие вещи для участников.',
   ],
+  [
+    'w9',
+    'p0',
+    'Графика',
+    32000,
+    7,
+    'Обложка альбома Airwave',
+    'Для электронного релиза соединила портрет музыканта, световые следы и леттеринг.',
+    'Сначала набросала название от руки, затем собрала знак в векторе. Подготовила квадратную обложку для стримингов и вертикальный постер для анонса.',
+  ],
 ]
 const bio = [
   'Проектирую мобильные приложения и делаю трёхмерную графику для интерфейсов.',
@@ -285,7 +325,8 @@ const bio = [
   'Запускаю новые продукты. Сейчас работаю над Limbo и Sola Skin.',
   'Открываю Grid Studio вместе с командой архитекторов.',
 ]
-const catalogVersion = 3
+const catalogVersion = 4
+const inEditionFour = (item) => item.id === 'j10' || item.id === 'w9'
 function examples() {
   const jobs = jobSamples.map(
     ([id, owner, company, cat, price, days, responses, title, body, brief = ''], i) => ({
@@ -302,6 +343,7 @@ function examples() {
       kind: 'job',
       cover: jobCovers[i],
       ...(id === 'j9' ? { gallery: ['bloom-sign.webp', 'bloom-bags.webp'] } : {}),
+      ...(id === 'j10' ? { gallery: ['viso-product.webp'] } : {}),
     }),
   )
   const works = workSamples.map(([id, owner, cat, price, days, title, body, brief = ''], i) => ({
@@ -316,8 +358,12 @@ function examples() {
     kind: 'work',
     cover: workCovers[i],
   }))
-  const order = ['j9', 'j7', 'j8', 'j3', 'j6', 'j2', 'j4', 'j0', 'j1', 'j5']
-  return [...jobs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)), ...works]
+  const order = ['j10', 'j7', 'j9', 'j3', 'j6', 'j2', 'j4', 'j0', 'j1', 'j5', 'j8']
+  return [
+    ...jobs.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)),
+    ...works.slice(-1),
+    ...works.slice(0, -1),
+  ]
 }
 export function restore(saved) {
   if (
@@ -341,7 +387,9 @@ export function restore(saved) {
   ])
   const additions = entries.filter(
     (item) =>
-      (item.id === 'j9' || (!(saved.version >= 2) && /^[jw][678]$/.test(item.id))) &&
+      (inEditionFour(item) ||
+        (!(saved.version >= 3) && item.id === 'j9') ||
+        (!(saved.version >= 2) && /^[jw][678]$/.test(item.id))) &&
       !ids.has(item.id) &&
       !touched.has(item.id),
   )
@@ -355,7 +403,17 @@ export function restore(saved) {
     const k = 'p' + i
     if (people[k]) people[k] = { ...people[k], bio: value }
   })
-  return { ...saved, people, role, version: catalogVersion, items: [...additions, ...old] }
+  // Keep the relative order and content of personal work. Do not revive withdrawn examples.
+  const all = [...additions, ...old]
+  const rank = new Map(entries.map((x, i) => [x.id, i]))
+  const sampleOrder = (x) => (inEditionFour(x) ? -2 : (rank.get(x.id) ?? -1))
+  return {
+    ...saved,
+    people,
+    role,
+    version: catalogVersion,
+    items: all.sort((a, b) => sampleOrder(a) - sampleOrder(b)),
+  }
 }
 const id = () =>
   crypto.randomUUID?.() ||

@@ -134,9 +134,9 @@ test('a company name is searchable even when not in the project title', () => {
 test('first visit opens a swipeable brief and switching roles offers work', () => {
   const s = init()
   assert.equal(s.role, 'design')
-  assert.equal(available(s)[0].cover, 'bloom.webp')
-  assert.equal(available(role(s, 'client'))[0].cover, 'ticket.webp')
-  assert.equal(available(s).length, 10)
+  assert.equal(available(s)[0].cover, 'viso-portrait.webp')
+  assert.equal(available(role(s, 'client'))[0].cover, 'airwave.webp')
+  assert.equal(available(s).length, 11)
 })
 
 test('old saves keep conversations, posts and favorites when new briefs are added once', async () => {
@@ -153,12 +153,12 @@ test('old saves keep conversations, posts and favorites when new briefs are adde
   assert.deepEqual(fresh.people.design.stars, ['j0'])
   assert.deepEqual(fresh.people.design.skipped, ['j1'])
   assert.ok(fresh.items.find((x) => x.id === post))
-  assert.equal(available(fresh)[0].cover, 'bloom.webp')
-  assert.equal(fresh.items.length, 20)
+  assert.equal(available(fresh)[0].cover, 'viso-portrait.webp')
+  assert.equal(fresh.items.length, 22)
   assert.deepEqual(restore(fresh), fresh)
   assert.equal(restore({ ...old, role: null }).role, 'design')
   const withdrawn = act(role(fresh, 'client'), 'remove', { id: post })
-  assert.equal(restore(withdrawn).items.length, 19)
+  assert.equal(restore(withdrawn).items.length, 21)
 })
 
 test('fast flicks work but vertical scrolling and short clicks do not take a job', () => {
@@ -198,10 +198,10 @@ test('existing demos get the new brief once and keep their own history', async (
   const { restore } = await import('./model.mjs')
   const old = act(init(), 'skip', { id: 'j6' })
   old.version = 2
-  old.items = old.items.filter((x) => x.id !== 'j9' && x.id !== 'j1')
+  old.items = old.items.filter((x) => !['j10', 'j9', 'w9', 'j1'].includes(x.id))
   const next = restore(old)
-  assert.equal(available(next)[0].id, 'j9')
-  assert.equal(available(next)[0].gallery.length, 2)
+  assert.equal(available(next)[0].id, 'j10')
+  assert.equal(next.items.find((x) => x.id === 'j9').gallery.length, 2)
   assert.equal(next.items.filter((x) => x.id === 'j9').length, 1)
   assert.deepEqual(next.people.design.skipped, ['j6'])
   assert.equal(
@@ -220,21 +220,12 @@ test('offer stores the proposed terms and a snapshot of a portfolio piece, witho
   assert.equal(t.item.days, 12)
   assert.equal(s.items.find((x) => x.id === job.id).price, job.price)
   assert.equal(t.messages[0].attachment.id, sampleId)
-  assert.equal(
-    act(s, 'remove', { id: sampleId }).threads[0].messages[0].attachment.title,
-    newItem.title,
-  )
+  assert.equal(act(s, 'remove', { id: sampleId }).threads[0].messages[0].attachment.title, newItem.title)
 })
 test('invalid custom terms and unrelated attachments do not create an offer', () => {
   const state = init(),
     job = available(state)[0]
-  for (const o of [
-    { price: -1 },
-    { days: 366 },
-    { price: NaN },
-    { days: 1.5 },
-    { attachmentId: 'w0' },
-  ]) {
+  for (const o of [{ price: -1 }, { days: 366 }, { price: NaN }, { days: 1.5 }, { attachmentId: 'w0' }]) {
     assert.equal(act(state, 'respond', { id: job.id, text: 'Тест', ...o }), state)
   }
 })
@@ -262,4 +253,63 @@ test('additional gallery photos are available as files at every published path',
   for (const pic of init().items.flatMap((item) => item.gallery || [])) {
     assert.ok((await stat(new URL(pic, import.meta.url))).size > 1000)
   }
+})
+
+test('version 3 upgrade keeps existing skips, conversations and saved cards, introduces new briefs once', async () => {
+  const { restore } = await import('./model.mjs')
+  const s = init()
+  s.items = s.items.filter((x) => !['j10', 'w9', 'j3'].includes(x.id))
+  s.people.design.stars = ['j7']
+  s.people.design.skipped = ['j6']
+  s.version = 3
+  const demo = restore(s)
+  assert.equal(available(demo)[0].id, 'j10')
+  assert.equal(available(role(demo, 'client'))[0].id, 'w9')
+  assert.deepEqual(demo.threads, s.threads)
+  assert.deepEqual(demo.people.design, s.people.design)
+  assert.equal(
+    available(demo).some((x) => x.id === 'j3' || x.id === 'j6'),
+    false,
+  )
+  assert.equal(restore(demo).items.filter((x) => x.id === 'w9').length, 1)
+  assert.equal(restore(demo).items.filter((x) => x.id === 'j10').length, 1)
+})
+
+test('browsing wraps, selection survives filtering and skip advances to adjacent item', async () => {
+  const { deckWindow } = await import('./model.mjs')
+  const cards = available(init())
+  const state = deckWindow(cards, cards[1].id)
+  assert.equal(state.previous, cards[0])
+  assert.equal(state.current, cards[1])
+  assert.equal(state.next, cards[2])
+  assert.equal(deckWindow(cards, cards.at(-1).id).next, cards[0])
+  assert.equal(deckWindow(cards, null).previous, cards.at(-1))
+  assert.equal(deckWindow(cards.slice(2), cards[1].id).current, state.next)
+  assert.equal(
+    deckWindow(
+      cards.filter((x) => x !== state.current),
+      state.next.id,
+    ).current,
+    state.next,
+  )
+})
+test('few remaining cards never repeat a side. Empty collections are valid', async () => {
+  const { deckWindow } = await import('./model.mjs')
+  const [a, b] = available(init())
+  assert.deepEqual(deckWindow([]), { previous: null, current: null, next: null })
+  assert.deepEqual(deckWindow([a]), { previous: null, current: a, next: null })
+  assert.deepEqual(deckWindow([a, b], b.id), { previous: null, current: b, next: a })
+})
+test('a deliberate upward gesture opens details independently of horizontal decisions', async () => {
+  const { deckGesture } = await import('./model.mjs')
+  for (const [x, y, t, goal] of [
+    [4, -98, 600, 'detail'],
+    [-6, -55, 90, 'detail'],
+    [0, -34, 50, null],
+    [0, 190, 180, null],
+    [81, -81, 110, null],
+    [-101, -8, 300, 'skip'],
+    [105, 12, 100, 'respond'],
+  ])
+    assert.equal(deckGesture(x, y, 390, t), goal)
 })
