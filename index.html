@@ -28,6 +28,142 @@
     <link rel="preload" href="./viso-portrait.webp" as="image" fetchpriority="high" />
     <script type="module" crossorigin src="./chloe-pyTZrbgB.js"></script>
     <link rel="stylesheet" crossorigin href="./chloe-C6-8UDcz.css">
+    <!-- Telegram's native fullscreen is isolated from ordinary website visits. -->
+    <style>
+      html[data-chloe-tg-fullscreen] {
+        --cl-inset-top: calc(max(env(safe-area-inset-top, 0px), var(--cl-device-top, 0px)) + var(--cl-content-top, 0px));
+        --cl-inset-bottom: calc(max(env(safe-area-inset-bottom, 0px), var(--cl-device-bottom, 0px)) + var(--cl-content-bottom, 0px));
+        --cl-inset-left: calc(max(env(safe-area-inset-left, 0px), var(--cl-device-left, 0px)) + var(--cl-content-left, 0px));
+        --cl-inset-right: calc(max(env(safe-area-inset-right, 0px), var(--cl-device-right, 0px)) + var(--cl-content-right, 0px));
+        --cl-height: min(100dvh, var(--cl-viewport-height, 100dvh));
+        --pad: max(17px, var(--cl-inset-left), var(--cl-inset-right));
+        --remainder: calc(var(--cl-height) - var(--top) - var(--dock) - var(--cl-inset-top));
+      }
+      html[data-chloe-tg-fullscreen] .top {padding-top: var(--cl-inset-top);}
+      html[data-chloe-tg-fullscreen] .shell {min-height: var(--cl-height);}
+      html[data-chloe-tg-fullscreen] .shell::before {height: var(--cl-height);}
+      html[data-chloe-tg-fullscreen] .modal,
+      html[data-chloe-tg-fullscreen] .modal.wide {
+        max-height: max(160px, calc(var(--cl-height) - var(--cl-inset-top) - var(--cl-inset-bottom) - 16px));
+        width: min(calc(100vw - var(--cl-inset-left) - var(--cl-inset-right)), 450px);
+      }
+      html[data-chloe-tg-fullscreen] .modal.wide {width: min(calc(100vw - var(--cl-inset-left) - var(--cl-inset-right)), 850px);}
+      @media (max-width:760px) {
+        html[data-chloe-tg-fullscreen] {--dock: calc(67px + var(--cl-inset-bottom));}
+        html[data-chloe-tg-fullscreen] .bar,
+        html[data-chloe-tg-fullscreen] .body:not(.page-discover,.page-thread) {
+          padding-left: max(var(--pad), var(--cl-inset-left));
+          padding-right: max(var(--pad), var(--cl-inset-right));
+        }
+        html[data-chloe-tg-fullscreen] .routes {
+          padding: 0 max(calc(50% - 246px), 4px, var(--cl-inset-right)) var(--cl-inset-bottom) max(calc(50% - 246px), 4px, var(--cl-inset-left));
+        }
+        html[data-chloe-tg-fullscreen] .body.page-discover {
+          --rim: max(10px, var(--cl-inset-left), var(--cl-inset-right));
+          --stage-w: min(100vw - 2 * var(--rim), 472px);
+          --stage-h: clamp(350px, calc(var(--remainder) - var(--control-h) - var(--deck-gap) - var(--footroom)), 850px);
+        }
+        html[data-chloe-tg-fullscreen] .messaging {
+          padding: var(--cl-inset-top) var(--cl-inset-right) 0 var(--cl-inset-left);
+        }
+        html[data-chloe-tg-fullscreen] .chat-page {height: calc(var(--cl-height) - var(--cl-inset-top));}
+        html[data-chloe-tg-fullscreen] .compose {padding-bottom: calc(10px + var(--cl-inset-bottom));}
+        html[data-chloe-tg-fullscreen] .modal,
+        html[data-chloe-tg-fullscreen] .modal.wide {
+          width: min(calc(100vw - 2 * max(var(--cl-inset-left), var(--cl-inset-right))), 560px);
+          max-height: max(160px, calc(var(--cl-height) - var(--cl-inset-top) - 12px));
+        }
+        html[data-chloe-tg-fullscreen] .sheet,
+        html[data-chloe-tg-fullscreen] .modal.wide .sheet {
+          padding-bottom: calc(19px + var(--cl-inset-bottom));
+        }
+      }
+      @media (max-width:760px) and (max-height:805px) {
+        html[data-chloe-tg-fullscreen] {--dock: calc(62px + var(--cl-inset-bottom));}
+      }
+      @media (max-width:760px) and (max-height:720px) {
+        html[data-chloe-tg-fullscreen] {--dock: calc(58px + var(--cl-inset-bottom));}
+      }
+      @media (min-width:761px) {
+        html[data-chloe-tg-fullscreen] .shell {padding-inline: var(--cl-inset-left) var(--cl-inset-right);}
+      }
+    </style>
+    <script>
+      (() => {
+        // Only a mobile Telegram launch marker is considered; never access initData.
+        // Session marker lets a refresh of an existing in-app hash route recover the bridge.
+        const mobileLaunch = /(?:^#|[&#])tgWebAppPlatform=(?:android(?:_x)?|ios)(?:[&#]|$)/i.test(location.hash);
+        const desktopLaunch = /(?:^#|[&#])tgWebAppPlatform=(?!(?:android(?:_x)?|ios)(?:[&#]|$))[^&#]+/i.test(location.hash);
+        const nativeBridge = !!(window.TelegramWebviewProxy || window.webkit?.messageHandlers?.performAction);
+        let continued = false;
+        try { continued = nativeBridge && sessionStorage.getItem('chloe.telegram.mobile') === '1'; } catch {}
+        if (desktopLaunch || !(mobileLaunch || continued)) return;
+
+        const setup = () => {
+          const webApp = window.Telegram?.WebApp;
+          if (!webApp || !/^(?:android(?:_x)?|ios)$/i.test(webApp.platform || '')) return;
+          const root = document.documentElement;
+          try { sessionStorage.setItem('chloe.telegram.mobile', '1'); } catch {}
+          const call = (name, ...args) => { try { webApp[name]?.(...args); } catch {} };
+          const refresh = () => {
+            const full = webApp.isFullscreen === true;
+            if (!full) {
+              root.removeAttribute('data-chloe-tg-fullscreen');
+              return;
+            }
+            const pixels = (v) => Number.isFinite(v) ? Math.min(256, Math.max(0, v)) + 'px' : '0px';
+            for (const edge of ['top', 'bottom', 'left', 'right']) {
+              root.style.setProperty('--cl-device-' + edge, pixels(webApp.safeAreaInset?.[edge]));
+              root.style.setProperty('--cl-content-' + edge, pixels(webApp.contentSafeAreaInset?.[edge]));
+            }
+            const height = Number(webApp.viewportHeight);
+            if (Number.isFinite(height) && height > 0) root.style.setProperty('--cl-viewport-height', height + 'px');
+            else root.style.removeProperty('--cl-viewport-height');
+            root.setAttribute('data-chloe-tg-fullscreen', '');
+          };
+          const color = () => {
+            const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+            if (/^#[0-9a-f]{6}$/i.test(bg)) {
+              call('setHeaderColor', bg);
+              call('setBackgroundColor', bg);
+            }
+          };
+          let fellBack = false;
+          const fallback = () => {
+            refresh();
+            if (!webApp.isFullscreen && !fellBack) { fellBack = true; call('expand'); }
+          };
+          for (const name of ['fullscreenChanged', 'safeAreaChanged', 'contentSafeAreaChanged', 'viewportChanged']) {
+            call('onEvent', name, refresh);
+          }
+          call('onEvent', 'fullscreenFailed', fallback);
+          const observer = new MutationObserver(color);
+          observer.observe(root, {attributes:true, attributeFilter:['data-theme']});
+          window.addEventListener('resize', refresh, {passive:true});
+          const open = () => {
+            refresh();
+            color();
+            call('ready');
+            let supported = false;
+            try { supported = webApp.isVersionAtLeast('8.0') && typeof webApp.requestFullscreen === 'function'; } catch {}
+            if (webApp.isFullscreen) return;
+            if (!supported) { fallback(); return; }
+            try { webApp.requestFullscreen(); } catch { fallback(); }
+          };
+          if (document.readyState === 'complete') open();
+          else window.addEventListener('load', open, {once:true});
+        };
+        if (window.Telegram?.WebApp) setup();
+        else {
+          const script = document.createElement('script');
+          script.src = 'https://telegram.org/js/telegram-web-app.js';
+          script.referrerPolicy = 'no-referrer';
+          script.async = true;
+          script.onload = setup;
+          document.head.appendChild(script);
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
